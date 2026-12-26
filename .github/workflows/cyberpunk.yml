@@ -1,0 +1,57 @@
+name: Cyberpunk TCG data
+
+# Once a day: read TCGplayer's Cyberpunk TCG catalogue and prices from TCGCSV, add
+# them to the price history and publish the result to the cyberpunk-data branch,
+# which the Night Ledger app downloads. See docs/CYBERPUNK.md.
+
+on:
+  schedule:
+    - cron: "43 20 * * *" # TCGCSV updates around 20:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cyberpunk-data
+  cancel-in-progress: false
+
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Load price history
+        run: |
+          mkdir publish
+          # First run only: start from the history bundled with the app. Any other
+          # fetch failure must stop the job, or it would overwrite the saved history.
+          if [ -n "$(git ls-remote --heads origin cyberpunk-data)" ]; then
+            git fetch --depth=1 origin cyberpunk-data
+            for f in catalog.json prices.json meta.json; do
+              git show "FETCH_HEAD:$f" > "publish/$f"
+            done
+          else
+            cp cyberpunk/public/data/*.json publish/
+          fi
+
+      - name: Build today's data
+        run: python3 scripts/cyberpunk/build_data.py --out publish
+
+      - name: Publish to the cyberpunk-data branch
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cat > publish/README.md <<'MD'
+          # Night Ledger data
+
+          Written once a day by `.github/workflows/cyberpunk.yml` on `main`; each run replaces this branch.
+          MD
+          cd publish
+          git init -q -b cyberpunk-data
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898099+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "Cyberpunk TCG data $(date -u +%F)"
+          git push -qf "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" cyberpunk-data

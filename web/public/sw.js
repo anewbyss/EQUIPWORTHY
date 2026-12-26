@@ -16,6 +16,9 @@ self.addEventListener("fetch", (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
+  // Night Ledger lives under /cyberpunk/ on the same site. Leave it alone, or its page
+  // would be saved as EquipWorthy's offline page.
+  if (url.pathname.startsWith(new URL("./cyberpunk/", self.registration.scope).pathname)) return;
   if (req.mode === "navigate") {
     // Network first for the page so updates arrive; fall back to the cached shell.
     e.respondWith(fetch(req).then((res) => {

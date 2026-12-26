@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches-ignore: [market-data]
+    branches-ignore: [market-data, cyberpunk-data]
   pull_request:
 
 jobs:
@@ -23,6 +23,23 @@ jobs:
       - name: SMS worker tests
         run: npx vitest run --root ../sms-worker
       - run: npm run build
+
+  cyberpunk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cyberpunk/package-lock.json
+      - run: python3 -m unittest discover scripts/cyberpunk
+      - run: npm ci
+        working-directory: cyberpunk
+      - run: npm test
+        working-directory: cyberpunk
+      - run: npm run build
+        working-directory: cyberpunk
 
   market-scan:
     runs-on: ubuntu-latest
