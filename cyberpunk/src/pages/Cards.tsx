@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useData } from "../lib/data";
 import { cardKeys, cheapest, move, priceOf, series, usd, type Item } from "../lib/market";
-import { newDeck, saveDeck, setOwned, setWatch, useSaved } from "../lib/store";
+import { newDeck, notify, saveDeck, setOwned, setWatch, useSaved } from "../lib/store";
+import { COPIES, fits, ramLimits } from "../lib/deck";
 import { partners } from "../lib/synergy";
 import { COLORS, TYPES, type Card } from "../lib/types";
 import { CardImage, CardTile, Change, MoneyInput, PriceChart, Stepper, Swatch, mainPrint } from "../ui";
@@ -32,12 +33,18 @@ export function Cards() {
   const select = (k: string, label: string, options: [string, string][]) => (
     <label className="field">{label}<select value={get(k)} onChange={(e) => set(k, e.target.value)}><option value="">Any</option>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
   );
+  const NAMES: Record<string, string> = { color: "Color", type: "Type", cost: "Cost", ram: "RAM", tag: "Tag", rarity: "Rarity", set: "Set" };
+  const active = Object.keys(NAMES).filter((k) => get(k));
+  const shown = (k: string) => k === "set" ? catalog.sets.find((s) => `${s.id}` === get(k))?.name ?? get(k) : k === "cost" && get(k) === "7" ? "7 or more" : get(k);
   const same = (a: (string | number)[]): [string, string][] => a.map((x) => [`${x}`, `${x}`]);
   return (
     <>
       <h1>Cards</h1>
-      <div className="filters">
+      <div className="row wrap search-row">
         <label className="field wide">Search names, text and tags<input type="search" value={get("q")} onChange={(e) => set("q", e.target.value)} placeholder="Arasaka, blocker, draw…" /></label>
+        <label className="field">Sort by<select value={sort} onChange={(e) => set("sort", e.target.value)}><option value="name">Name</option><option value="cost">Cost</option><option value="high">Price, high first</option><option value="low">Price, low first</option></select></label>
+      </div>
+      <details className="filter-box"><summary>Filters{active.length ? ` (${active.length} on)` : ""}</summary><div className="filters">
         {select("color", "Color", same(COLORS))}
         {select("type", "Type", same(TYPES))}
         {select("cost", "Cost", [...same([1, 2, 3, 4, 5, 6]), ["7", "7 or more"]])}
@@ -45,8 +52,8 @@ export function Cards() {
         {select("tag", "Tag", same(tags))}
         {select("rarity", "Rarity", same(rarities))}
         {select("set", "Set", catalog.sets.map((s) => [`${s.id}`, s.name]))}
-        <label className="field">Sort by<select value={sort} onChange={(e) => set("sort", e.target.value)}><option value="name">Name</option><option value="cost">Cost</option><option value="high">Price, high first</option><option value="low">Price, low first</option></select></label>
-      </div>
+      </div></details>
+      {active.length > 0 && <div className="chips">{active.map((k) => <button key={k} aria-label={`Remove filter ${NAMES[k]}: ${shown(k)}`} onClick={() => set(k, "")}>{NAMES[k]}: {shown(k)} ✕</button>)}</div>}
       <p className="muted" role="status">{list.length} {list.length === 1 ? "card" : "cards"}. Prices show the cheapest printing.</p>
       {list.length ? <ul className="tiles">{list.map(({ c, price }) => <CardTile key={c.id} card={c} price={price} />)}</ul>
         : <p className="empty">No cards match. <button className="link" onClick={() => setSp({})}>Clear filters</button></p>}
@@ -102,6 +109,7 @@ function CardBody({ card }: { card: Card }) {
           <h1>{card.name}</h1>
           <p className="card-text">{card.text || "No rules text listed."}</p>
           <dl className="facts">{facts.map(([k, v]) => v != null && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          {!card.upcoming && <AddToDeck card={card} />}
           {card.type === "Legend" && !card.upcoming && <StartDeck card={card} />}
         </div>
       </div>
@@ -129,6 +137,33 @@ function CardBody({ card }: { card: Card }) {
         ) : <p className="empty">No specific partners found. This card stands on its own stats.</p>}
       </section>
     </>
+  );
+}
+
+function AddToDeck({ card }: { card: Card }) {
+  const { cards } = useData();
+  const { decks } = useSaved();
+  const [picked, setPicked] = useState("");
+  const deck = decks.find((d) => d.id === picked) ?? decks[decks.length - 1];
+  if (!deck) return null;
+  const legend = card.type === "Legend";
+  const have = legend ? Number(deck.legends.includes(card.id)) : deck.cards[card.id] ?? 0;
+  const full = legend ? !have && deck.legends.length >= 3 : have >= COPIES;
+  const outside = !legend && deck.legends.length > 0 && fits(card, ramLimits(deck.legends.flatMap((id) => cards.get(id) ?? []))) === false;
+  const add = () => {
+    saveDeck(legend ? { ...deck, legends: [...deck.legends, card.id] } : { ...deck, cards: { ...deck.cards, [card.id]: have + 1 } });
+    notify(`Added ${card.name} to ${deck.name}.`, () => saveDeck(deck));
+  };
+  return (
+    <div className="add-deck">
+      <div className="row wrap">
+        <label className="field">Add to deck<select value={deck.id} onChange={(e) => setPicked(e.target.value)}>{decks.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <button onClick={add} disabled={full || (legend && have > 0)}>{have ? (legend ? "In this deck" : `Add another (${have} in)`) : "Add"}</button>
+        <Link to={`/decks/${deck.id}`}>Open deck</Link>
+      </div>
+      {outside && <p className="muted">This needs more {card.color} RAM than that deck's Legends give, so it won't be legal there.</p>}
+      {full && <p className="muted">{legend ? "That deck already has three Legends." : `That deck already has ${COPIES} copies.`}</p>}
+    </div>
   );
 }
 

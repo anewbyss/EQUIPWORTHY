@@ -1,4 +1,4 @@
-# Night Ledger: Cyberpunk TCG companion
+# Night City Bingo Book: Cyberpunk TCG companion
 
 An unofficial web app in `cyberpunk/`. Run it with `cd cyberpunk && npm install && npm run dev`; test with `npm test`.
 
@@ -25,5 +25,10 @@ To refresh the bundled copy: `python3 scripts/cyberpunk/build_data.py --out cybe
 ## Deck lab
 `cyberpunk/src/lib/deck.ts`. **Rule errors** follow the official guide: 3 Legends with unique names, 40 to 50 other cards, 3 copies, RAM limits by color. "Unique names" is read as one Legend per character. **Tips** are our own rules of thumb and never make a deck illegal.
 
+## Pasting deck lists
+`cyberpunk/src/lib/decklist.ts` reads one or many lists: quantities before or after the name, card codes (`MS01-080`), section headings and `# Deck name`. Close misspellings are corrected and shown. Shared names are settled by section where possible; otherwise the player chooses. Nothing is saved until they confirm, and Undo reverses it. New sets need their code added to `SETS`.
+
 ## Saved data
+The app was first called Night Ledger. Its storage and backup ids keep that name so existing data still loads.
+
 One `localStorage` value, `nightledger.v1`, cleaned on load. Backup and restore are on the Collection page.

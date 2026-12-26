@@ -1,30 +1,58 @@
-import { useEffect } from "react";
-import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useData } from "./lib/data";
 import { daysOld } from "./lib/market";
-import { useSaveFailed } from "./lib/store";
+import { dismiss, useNotice, useSaveFailed } from "./lib/store";
 import Home from "./pages/Home";
 import { Flash, Learn, LessonPage } from "./pages/Learn";
 import { CardPage, Cards, ProductPage } from "./pages/Cards";
 import { DeckLab, Decks } from "./pages/Decks";
+import ImportPage from "./pages/Import";
 import Synergies from "./pages/Synergies";
 import Market from "./pages/Market";
 import Collection from "./pages/Collection";
 
 const NAV = [["/learn", "Learn"], ["/cards", "Cards"], ["/synergies", "Synergies"], ["/decks", "Decks"], ["/market", "Market"], ["/collection", "Collection"]];
 
+function Toast() {
+  const n = useNotice();
+  useEffect(() => {
+    if (!n) return;
+    const t = setTimeout(dismiss, n.undo ? 9000 : 4000);
+    return () => clearTimeout(t);
+  }, [n]);
+  return (
+    <div className="toast-area" role="status">
+      {n && <div className="toast" key={n.id}><span>{n.text}</span>{n.undo && <button onClick={() => { n.undo!(); dismiss(); }}>Undo</button>}<button aria-label="Dismiss" onClick={dismiss}>✕</button></div>}
+    </div>
+  );
+}
+
+function QuickSearch() {
+  const go = useNavigate();
+  const [q, setQ] = useState("");
+  return (
+    <form role="search" className="quick" onSubmit={(e) => { e.preventDefault(); if (q.trim()) (go(`/cards?q=${encodeURIComponent(q.trim())}`), setQ("")); }}>
+      <input type="search" aria-label="Search cards" placeholder="Search cards" value={q} onChange={(e) => setQ(e.target.value)} />
+    </form>
+  );
+}
+
 export default function App() {
   const { asOf } = useData();
   const failed = useSaveFailed();
   const { pathname } = useLocation();
   // Braces matter: newer browsers return a promise from scrollTo, which React would call as a cleanup.
-  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  // Back and Forward keep your place; only a new page starts at the top.
+  const nav = useNavigationType();
+  useEffect(() => { if (nav !== "POP") window.scrollTo(0, 0); }, [pathname]); // eslint-disable-line react-hooks/exhaustive-deps
   const old = daysOld(asOf);
   return (
     <>
       <header className="top">
-        <Link to="/" className="brand"><img src="./favicon.svg" alt="" width={26} height={26} />Night Ledger</Link>
+        <Link to="/" className="brand"><img src="./favicon.svg" alt="" width={26} height={26} />Night City Bingo Book</Link>
         <nav aria-label="Main">{NAV.map(([to, t]) => <NavLink key={to} to={to}>{t}</NavLink>)}</nav>
+        <QuickSearch />
       </header>
       <main>
         {failed && <p className="notice bad" role="alert">Your last change couldn't be saved on this device. Storage may be full or blocked by private browsing.</p>}
@@ -39,6 +67,7 @@ export default function App() {
           <Route path="/product/:pid" element={<ProductPage />} />
           <Route path="/synergies" element={<Synergies />} />
           <Route path="/decks" element={<Decks />} />
+          <Route path="/decks/import" element={<ImportPage />} />
           <Route path="/decks/:id" element={<DeckLab />} />
           <Route path="/market" element={<Market />} />
           <Route path="/collection" element={<Collection />} />
@@ -49,6 +78,7 @@ export default function App() {
         TCGplayer market prices in USD, via <a href="https://tcgcsv.com/">TCGCSV</a>, as of {asOf}. Tournament data from <a href="https://deckodex.com/cyberpunk">Deckodex</a>.
         Unofficial fan app, not affiliated with WeirdCo or CD PROJEKT RED. Not financial advice. Official rules: <a href="https://cyberpunktcg.com/gameplay-guide">gameplay guide</a>.
       </footer>
+      <Toast />
     </>
   );
 }

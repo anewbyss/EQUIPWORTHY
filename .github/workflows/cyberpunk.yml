@@ -2,7 +2,7 @@ name: Cyberpunk TCG data
 
 # Once a day: read TCGplayer's Cyberpunk TCG catalogue and prices from TCGCSV, add
 # them to the price history and publish the result to the cyberpunk-data branch,
-# which the Night Ledger app downloads. See docs/CYBERPUNK.md.
+# which the Night City Bingo Book app downloads. See docs/CYBERPUNK.md.
 
 on:
   schedule:
@@ -45,7 +45,7 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cat > publish/README.md <<'MD'
-          # Night Ledger data
+          # Night City Bingo Book data
 
           Written once a day by `.github/workflows/cyberpunk.yml` on `main`; each run replaces this branch.
           MD

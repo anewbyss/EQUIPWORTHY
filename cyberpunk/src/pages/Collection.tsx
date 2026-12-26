@@ -21,12 +21,12 @@ export default function Collection() {
   const save = () => {
     const url = URL.createObjectURL(new Blob([makeBackup(s)], { type: "application/json" }));
     const a = document.createElement("a");
-    a.href = url; a.download = "night-ledger-backup.json"; a.click();
+    a.href = url; a.download = "bingo-book-backup.json"; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const open = async (f?: File) => {
     if (!f) return;
-    try { setPending(parseBackup(await f.text())); setMsg(""); } catch { setPending(null); setMsg("That file isn't a Night Ledger backup. Nothing was changed."); }
+    try { setPending(parseBackup(await f.text())); setMsg(""); } catch { setPending(null); setMsg("That file isn't a backup from this app. Nothing was changed."); }
     if (file.current) file.current.value = "";
   };
   return (

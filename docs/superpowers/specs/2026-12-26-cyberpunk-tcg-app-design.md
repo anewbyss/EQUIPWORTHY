@@ -1,4 +1,4 @@
-# Night Ledger: a Cyberpunk TCG companion (design and plan)
+# Night City Bingo Book (first called Night Ledger): a Cyberpunk TCG companion (design and plan)
 
 Approved in chat on 2026-12-26, with synergies and deck-building tips added.
 
