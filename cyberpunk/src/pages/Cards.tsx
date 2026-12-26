@@ -39,7 +39,7 @@ export function Cards() {
   const same = (a: (string | number)[]): [string, string][] => a.map((x) => [`${x}`, `${x}`]);
   return (
     <>
-      <h1>Cards</h1>
+      <div className="row between"><h1>Cards</h1><Link to="/synergies">Browse by synergy</Link></div>
       <div className="row wrap search-row">
         <label className="field wide">Search names, text and tags<input type="search" value={get("q")} onChange={(e) => set("q", e.target.value)} placeholder="Arasaka, blocker, draw…" /></label>
         <label className="field">Sort by<select value={sort} onChange={(e) => set("sort", e.target.value)}><option value="name">Name</option><option value="cost">Cost</option><option value="high">Price, high first</option><option value="low">Price, low first</option></select></label>

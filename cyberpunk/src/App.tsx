@@ -8,11 +8,12 @@ import { Flash, Learn, LessonPage } from "./pages/Learn";
 import { CardPage, Cards, ProductPage } from "./pages/Cards";
 import { DeckLab, Decks } from "./pages/Decks";
 import ImportPage from "./pages/Import";
+import Play from "./pages/Play";
 import Synergies from "./pages/Synergies";
 import Market from "./pages/Market";
 import Collection from "./pages/Collection";
 
-const NAV = [["/learn", "Learn"], ["/cards", "Cards"], ["/synergies", "Synergies"], ["/decks", "Decks"], ["/market", "Market"], ["/collection", "Collection"]];
+const NAV = [["/learn", "Learn"], ["/cards", "Cards"], ["/synergies", "Synergies"], ["/decks", "Decks"], ["/play", "Play"], ["/market", "Market"], ["/collection", "Collection"]];
 
 function Toast() {
   const n = useNotice();
@@ -51,7 +52,7 @@ export default function App() {
     <>
       <header className="top">
         <Link to="/" className="brand"><img src="./favicon.svg" alt="" width={26} height={26} />Night City Bingo Book</Link>
-        <nav aria-label="Main">{NAV.map(([to, t]) => <NavLink key={to} to={to}>{t}</NavLink>)}</nav>
+        <nav aria-label="Main">{NAV.map(([to, t]) => <NavLink key={to} to={to} className={to === "/synergies" ? "minor" : undefined}>{t}</NavLink>)}</nav>
         <QuickSearch />
       </header>
       <main>
@@ -69,6 +70,7 @@ export default function App() {
           <Route path="/decks" element={<Decks />} />
           <Route path="/decks/import" element={<ImportPage />} />
           <Route path="/decks/:id" element={<DeckLab />} />
+          <Route path="/play" element={<Play />} />
           <Route path="/market" element={<Market />} />
           <Route path="/collection" element={<Collection />} />
           <Route path="*" element={<><h1>Page not found</h1><p><Link to="/">Go to the start page</Link></p></>} />

@@ -28,6 +28,15 @@ To refresh the bundled copy: `python3 scripts/cyberpunk/build_data.py --out cybe
 ## Pasting deck lists
 `cyberpunk/src/lib/decklist.ts` reads one or many lists: quantities before or after the name, card codes (`MS01-080`), section headings and `# Deck name`. Close misspellings are corrected and shown. Shared names are settled by section where possible; otherwise the player chooses. Nothing is saved until they confirm, and Undo reverses it. New sets need their code added to `SETS`.
 
+## Playing against the computer
+`/play` runs games in the browser. The code is in `cyberpunk/src/sim/`:
+
+- `engine.ts`: the rules, as one generator that pauses whenever a player has a choice. Randomness comes from a seed, so a game is just its seed plus the player's answers. Undo and surviving a reload both replay that list.
+- `cards.ts`: what each card does, by card id, with a `score`/`ai` hint for the computer. **A new set needs entries here.** `sim.test.ts` fails when a released card in the bundled catalogue has rules text and no entry; until then the app plays the card without its effect and says so.
+- `play.ts`: the computer's choices, replays, win-rate runs and the ready-made opponents (tournament Legends with a main deck this app builds).
+
+The rules follow the official gameplay guide and the printed card text. They have not been checked against WeirdCo's Comprehensive Rules, so unusual interactions between effects are our own reading. The computer picks the best-looking move one step at a time, so win rates suit comparing versions of a deck, not forecasting tournaments.
+
 ## Saved data
 The app was first called Night Ledger. Its storage and backup ids keep that name so existing data still loads.
 

@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useData } from "../lib/data";
-import { COPIES, costToFinish, deckText, deckTips, fits, ramLimits, resolve, ruleErrors, stats, suggest, trioLegends } from "../lib/deck";
+import { COPIES, MIN, costToFinish, deckText, deckTips, fits, ramLimits, resolve, ruleErrors, stats, suggest, trioLegends } from "../lib/deck";
 import { TIPS } from "../lib/learn";
 import { cheapest, usd } from "../lib/market";
 import { newDeck, notify, removeDeck, saveDeck, useSaved } from "../lib/store";
@@ -79,8 +79,8 @@ function Lab({ deck }: { deck: Deck }) {
   const go = useNavigate();
   const [q, setQ] = useState("");
   const [type, setType] = useState("");
-  const [tab, setTab] = useState<Tab>(deck.legends.length === 3 && Object.keys(deck.cards).length < 40 ? "add" : "deck");
-    const r = useMemo(() => resolve(deck, cards), [deck, cards]);
+  const [tab, setTab] = useState<Tab>(deck.legends.length === 3 && Object.values(deck.cards).reduce((a, b) => a + b, 0) < MIN ? "add" : "deck");
+  const r = useMemo(() => resolve(deck, cards), [deck, cards]);
   const errors = ruleErrors(r), tips = deckTips(r, ix), st = stats(r), lim = ramLimits(r.legends);
   const ideas = useMemo(() => suggest(r, catalog.cards, ix), [r, catalog, ix]);
   const setQty = (id: string, n: number) => {
@@ -107,7 +107,7 @@ function Lab({ deck }: { deck: Deck }) {
   );
   return (
     <>
-      <p><Link to="/decks">All decks</Link></p>
+      <div className="row between"><Link to="/decks">All decks</Link>{!errors.length && <Link className="button" to={`/play?deck=${deck.id}`}>Test this deck</Link>}</div>
       <label className="deck-name"><span className="sr">Deck name</span><input value={deck.name} onChange={(e) => saveDeck({ ...deck, name: e.target.value })} /></label>
 
       <section>
