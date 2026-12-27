@@ -59,7 +59,7 @@ export default function Rules() {
       {verdict && (
         <section className={`verdict ${verdict.tone}`} role="status">
           <h2>{verdict.head}</h2>
-          <p>{verdict.why}</p>
+          <p>{verdict.why}<Src s={verdict.source} /></p>
           {verdict.notes.length > 0 && <ul>{verdict.notes.map((n) => <li key={n.text}>{n.text}<Src s={n.source} /></li>)}</ul>}
         </section>
       )}
@@ -86,7 +86,7 @@ export default function Rules() {
       </section>
 
       {!q && <section><h2>Common questions</h2><Answers list={RULINGS} /></section>}
-      <p className="muted">Unofficial. Answers come from the gameplay guide and printed card text, and each one says which. For a ruling that counts, use the <a href="https://cyberpunktcg.com/comprehensive-rules" target="_blank" rel="noreferrer">Comprehensive Rules</a> or ask a judge.</p>
+      <p className="muted">An unofficial summary in our own words, checked against the official rules and FAQ in December 2026. Each answer says where it comes from. For a ruling that counts, use the <a href="https://cyberpunktcg.com/comprehensive-rules" target="_blank" rel="noreferrer">Comprehensive Rules</a> and <a href="https://cyberpunktcg.com/rules-faq" target="_blank" rel="noreferrer">card FAQ</a>, or ask a judge.</p>
     </>
   );
 }

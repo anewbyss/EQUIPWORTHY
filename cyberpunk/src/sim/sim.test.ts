@@ -14,10 +14,12 @@ const field = rivals(load("meta"), cards, buildIndex(list));
 const decks = field.map((x) => setup(x.name, x.r));
 const card = (id: string) => { const c = cards.get(id); if (!c) throw new Error(id); return c; };
 
+let current: Game;
 /** A bare table: chosen Legends, twenty filler cards each, first player 0. */
 function table(l0: string[] = [], l1: string[] = []) {
   const main = Array.from({ length: 20 }, () => card("ruthless-lowlife"));
   const g = new Game([{ name: "You", legends: l0.map(card), main }, { name: "Rival", legends: l1.map(card), main }], 1, 0);
+  current = g;
   let uid = 1000;
   const mk = (id: string, owner: number): Inst => ({ uid: uid++, card: card(id), owner, spent: false, up: true, lag: false, gear: [], host: null, t: {}, marks: [{}, {}] });
   const unit = (p: number, id: string, over: Partial<Inst> = {}) => { const i = { ...mk(id, p), ...over }; g.ps[p].field.push(i); return i; };
@@ -30,13 +32,14 @@ function table(l0: string[] = [], l1: string[] = []) {
 /** Run a piece of the game, answering by label (first match), otherwise as the computer would. */
 function drive(gen: Generator<Request, unknown, number[]>, ...want: string[]) {
   const asked: Request[] = [];
-  let s = gen.next();
+  const all = (function* () { yield* gen; yield* current.settle(); })(); // then whatever that set off
+  let s = all.next();
   while (!s.done) {
     const q: Request = s.value;
     asked.push(q);
     const n = want.length ? q.opts.findIndex((o) => o.label.includes(want[0])) : -1;
     if (n >= 0) want.shift();
-    s = gen.next(n >= 0 ? [n] : pick(q, "veteran", () => 0.5));
+    s = all.next(n >= 0 ? [n] : pick(q, "veteran", () => 0.5));
   }
   expect(want).toEqual([]);
   return asked;
@@ -273,16 +276,18 @@ describe("card effects", () => {
 
 describe("cards that were easy to get wrong", () => {
   const play = (t: ReturnType<typeof table>, id: string) => drive(t.g.playFrom(0, t.hand(0, id), t.g.ps[0].hand, true));
-  it("Appetite for Destruction waits for any friendly win by 3 or more", () => {
-    const t = table(), small = t.unit(0, "minotaur"), big = t.unit(0, "minotaur");
+  it("Appetite for Destruction waits for the chosen Unit to win by 3 or more", () => {
+    const t = table(), u = t.unit(0, "minotaur"), other = t.unit(0, "secondhand-bombus", { lag: true });
     t.gigs(1, [6, 3], [8, 5]);
     play(t, "appetite-for-destruction");
     t.unit(1, "octant", { spent: true });
-    drive(t.g.attack(0, small)); // 9 against 8: too close
+    drive(t.g.attack(0, u)); // 9 against 8: too close
     expect(t.g.ps[0].gigs.length).toBe(0);
     t.unit(1, "ruthless-lowlife", { spent: true });
-    drive(t.g.attack(0, big), "Ruthless Lowlife");
+    u.spent = false;
+    drive(t.g.attack(0, u), "Ruthless Lowlife");
     expect(t.g.ps[0].gigs.length).toBe(1);
+    expect(other.t.appetite).toBeUndefined();
   });
   it("Safety Override trades with the next Unit that beats yours", () => {
     const t = table(), mine = t.unit(0, "ruthless-lowlife"), foe = t.unit(1, "minotaur", { spent: true });
@@ -342,6 +347,95 @@ describe("Zetatech Faceplate with Gorilla Arms", () => {
     drive(t.g.attack(0, u), "Your d8 at 5", "4", "Block with");
     expect(t.g.ps[0].gigs.map((d) => d.value)).toEqual([4]);
     expect(t.g.ps[1].gigs.length).toBe(2);
+  });
+});
+
+describe("official timing rules", () => {
+  const log = (t: ReturnType<typeof table>) => t.g.log.map((l) => l.text).join("\n");
+  it("you order \"when spent\" and Attack effects, and all finish before the rival reacts", () => {
+    for (const first of ["Dying Night", "Zetatech Faceplate"]) {
+      const t = table(), u = t.unit(0, "minotaur");
+      t.gear(u, "zetatech-faceplate"); t.gear(u, "dying-night-v-s-pistol");
+      t.gigs(0, [8, 5]); t.gigs(1, [6, 3]); t.unit(1, "secondhand-bombus");
+      const asked = drive(t.g.attack(0, u), first);
+      const order = asked.findIndex((q) => q.prompt.includes("Which goes first"));
+      expect(asked[order].opts.map((o) => o.label.split(":")[0])).toEqual(["Zetatech Faceplate", expect.stringContaining("Dying Night")]);
+      expect(order).toBeLessThan(asked.findIndex((q) => q.kind === "react"));
+      expect(asked[order + 1].prompt).toBe(first === "Dying Night" ? "Choose a Gig to decrease" : "Choose a Gig to adjust");
+    }
+  });
+  it("what a payment sets off waits for the ability", () => {
+    const t = table(["hanako-arasaka-daughter-of-the-emperor"]), h = t.g.ps[0].legends[0];
+    h.up = true; t.gear(h, "netwatch-netdriver");
+    t.gigs(0, [4, 2]); t.gigs(1, [6, 6]);
+    const use = (t.g as unknown as { abilities: (p: number, q: boolean) => unknown[]; use: (p: number, a: unknown) => ReturnType<Game["settle"]> });
+    t.g.log = [];
+    drive(use.use(0, use.abilities(0, false)[0]));
+    expect(log(t)).toMatch(/swap[^]*draw 1/);
+  });
+  it("two stolen Gigs move together, and each one counts", () => {
+    const t = table(), v = t.unit(0, "v-roamer-of-the-badlands");
+    t.gear(v, "gorilla-arms"); v.t.pow = 1; // 10 power
+    t.gigs(1, [6, 1], [8, 2], [10, 7]);
+    const asked = drive(t.g.attack(0, v), "d6 at 1", "d8 at 2", "Gorilla Arms");
+    expect(log(t)).toMatch(/steals a d6[^\n]*\n[^\n]*steals a d8/);
+    expect(asked.filter((q) => q.prompt.startsWith("Raise the stolen")).length).toBe(3);
+    expect(t.g.ps[1].gigs.length).toBe(0);
+  });
+  it("a second Blocker can take over", () => {
+    const t = table(), u = t.unit(0, "minotaur"), a = t.unit(1, "secondhand-bombus"), b = t.unit(1, "augmented-negotiators");
+    t.gigs(1, [6, 3]);
+    drive(t.g.attack(0, u), "Block with Secondhand Bombus", "Block with Augmented Negotiators");
+    expect([a.spent, t.g.ps[1].field.includes(a), t.g.ps[1].field.includes(b)]).toEqual([true, true, false]);
+  });
+  it("a Unit with 0 power defeats nothing, even on a tie", () => {
+    const t = table(), a = t.unit(0, "minotaur"), b = t.unit(1, "minotaur", { spent: true });
+    a.t.pow = b.t.pow = -50;
+    drive(t.g.attack(0, a));
+    expect([t.g.ps[0].field.length, t.g.ps[1].field.length]).toEqual([1, 1]);
+  });
+  it("having no Gigs is not an even Street Cred", () => {
+    const { g, gigs } = table();
+    expect(g.even(0)).toBe(false);
+    gigs(0, [4, 2]);
+    expect(g.even(0)).toBe(true);
+  });
+  it("a Legend can pay 1 towards its own Go Solo, and arrives ready", () => {
+    const t = table(["v-corporate-exile"]), l = t.g.ps[0].legends[0];
+    l.up = true; t.money(0, 4);
+    drive(t.g.goSolo(0, l));
+    expect([l.spent, l.lag, t.g.ps[0].eddies.every((e) => e.spent), t.g.ps[0].field.includes(l)]).toEqual([false, false, true, true]);
+  });
+  it("a defeated Legend leaves the game, but its Gear goes to the trash", () => {
+    const t = table(), l = t.unit(0, "goro-takemura-hands-unclean"), x = t.gear(l, "mantis-blades");
+    drive(t.g.defeat(l));
+    expect([t.g.ps[0].removed, t.g.ps[0].trash]).toEqual([[l], [x]]);
+  });
+  it("Yorinobu mourns himself", () => {
+    const t = table();
+    drive(t.g.defeat(t.unit(0, "yorinobu-arasaka-steel-dragon")));
+    expect(t.g.ps[0].hand.length).toBe(1);
+  });
+  it("Take Control also lowers what effects steal", () => {
+    const t = table(), u = t.unit(0, "minotaur");
+    t.gear(u, "gorilla-arms"); u.t.fewer = 1; u.t.pow = 10 - t.g.power(u);
+    t.gigs(1, [6, 1], [8, 2]);
+    drive(t.g.attack(0, u));
+    expect(t.g.ps[0].gigs.length).toBe(1);
+  });
+  it("Cyberpsychosis only counts fights and steals after it's played", () => {
+    const t = table(), u = t.unit(0, "minotaur");
+    t.gear(u, "mantis-blades"); t.gigs(1, [6, 3], [8, 4], [10, 2]);
+    drive(t.g.attack(0, u));
+    u.t.doomed = 1;
+    expect(u.t.caught).toBeUndefined();
+    u.spent = false;
+    drive(t.g.attack(0, u));
+    expect(u.t.caught).toBe(1);
+  });
+  it("Programs can be played with nothing to aim at, but the computer won't", () => {
+    const t = table(), c = t.hand(0, "detonate");
+    expect([t.g.playable(0, c), t.g.want(0, c)]).toEqual([true, -1]);
   });
 });
 

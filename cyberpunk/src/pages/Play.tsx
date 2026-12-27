@@ -85,7 +85,7 @@ function Setup({ onStart, v }: { onStart: (m: Match) => void; v: string }) {
       <WinRates key={a.id} you={a} field={field.filter((d) => d.id !== a.id)} extra={legal.filter((d) => d.id !== a.id)} />
       <section>
         <h2>How close is it to the real game?</h2>
-        <p>It follows the official gameplay guide and scripts the effect of every released card. Where the guide doesn't settle how two effects interact, we made a sensible call, so check the official rules before relying on a corner case.</p>
+        <p>It follows the official Comprehensive Rules and card FAQ as of December 2026, and scripts the effect of every released card. It's unofficial, so check the official rules before relying on a corner case.</p>
         <p>Ready-made decks use Legend trios from tournaments, but this app chose the other 40 cards. They aren't the tournament lists. To test against a real list, <Link to="/decks/import">paste it in</Link> and choose it as the opponent.</p>
       </section>
     </>

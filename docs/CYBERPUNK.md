@@ -15,7 +15,7 @@ An unofficial web app in `cyberpunk/`. Run it with `cd cyberpunk && npm install 
 - Tournament trios: [Deckodex](https://deckodex.com/cyberpunk) open data, linked from each trio.
 - A failed download stops the job, so a partial catalogue never replaces a good one.
 - When printings disagree on a stat, the most common value wins. Known mistakes are corrected in `FIXES`; spelling differences go in `ALIASES`.
-- The official site's terms forbid scraping, so nothing is taken from it. Lessons are original.
+- The official site's terms forbid scraping, so no text or data is copied from it. Lessons are original.
 
 To refresh the bundled copy: `python3 scripts/cyberpunk/build_data.py --out cyberpunk/public/data`.
 
@@ -35,10 +35,10 @@ To refresh the bundled copy: `python3 scripts/cyberpunk/build_data.py --out cybe
 - `cards.ts`: what each card does, by card id, with a `score`/`ai` hint for the computer. **A new set needs entries here.** `sim.test.ts` fails when a released card in the bundled catalogue has rules text and no entry; until then the app plays the card without its effect and says so.
 - `play.ts`: the computer's choices, replays, win-rate runs and the ready-made opponents (tournament Legends with a main deck this app builds).
 
-The rules follow the official gameplay guide and the printed card text. They have not been checked against WeirdCo's Comprehensive Rules, so unusual interactions between effects are our own reading. The computer picks the best-looking move one step at a time, so win rates suit comparing versions of a deck, not forecasting tournaments.
+The rules follow WeirdCo's [Comprehensive Rules](https://cyberpunktcg.com/comprehensive-rules) and [card FAQ](https://cyberpunktcg.com/rules-faq) (last updated 9 November 2026), read by hand and restated in our own words; recheck both when they change. Triggered effects never run on the spot: they go into a waiting list with `later`, and `settle` runs it at the points where the rules say so, letting each player order their own. The computer picks the best-looking move one step at a time, so win rates suit comparing versions of a deck, not forecasting tournaments.
 
 ## Rules check
-`/rules` answers a typed question or scenario; `cyberpunk/src/lib/rules.ts` does the work, with no AI service involved. It finds the cards named in the question, sorts each printed effect into a step of the turn (`WHEN`, `moments`), compares the steps (`judge`) and looks up common questions (`RULINGS`). Every answer carries its source: the gameplay guide, the printed card, or our own reading. New cards need no work unless they use a new trigger word; then add it to `WHEN`. The header search sends anything phrased as a question here.
+`/rules` answers a typed question or scenario; `cyberpunk/src/lib/rules.ts` does the work, with no AI service involved. It finds the cards named in the question, sorts each printed effect into a step of the turn (`WHEN`, `moments`), compares the steps (`judge`) and looks up common questions (`RULINGS`). Every answer carries its source: the Comprehensive Rules, the official FAQ, the printed card, or our own reading. New cards need no work unless they use a new trigger word; then add it to `WHEN`. The header search sends anything phrased as a question here.
 
 ## Saved data
 The app was first called Night Ledger. Its storage and backup ids keep that name so existing data still loads.

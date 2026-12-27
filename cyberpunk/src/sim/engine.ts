@@ -78,6 +78,8 @@ export class Game {
   atk: Attack | null = null;
   rand: () => number;
   private uid = 1;
+  /** Effects that have triggered and are waiting to happen. */
+  private queue: { p: number; name: string; run: () => Gen }[] = [];
 
   constructor(decks: [Setup, Setup], seed: number, private first?: number) {
     this.rand = rng(seed);
@@ -113,6 +115,8 @@ export class Game {
     throw new Over();
   }
   cred(p: number) { return this.ps[p].gigs.reduce((n, g) => n + g.value, 0); }
+  /** With no Gigs at all, Street Cred is neither even nor odd. */
+  even(p: number) { return this.ps[p].gigs.length > 0 && this.cred(p) % 2 === 0; }
   behindCred(p: number) { return this.cred(p) < this.cred(1 - p); }
   aheadCred(p: number) { return this.cred(p) > this.cred(1 - p); }
   behindGigs(p: number, by = 2) { return this.ps[1 - p].gigs.length - this.ps[p].gigs.length >= by; }
@@ -212,6 +216,26 @@ export class Game {
     return (yield { p, prompt, min: 1, max: 1, kind: "pick", opts: modes })[0];
   }
 
+  // ---------- effects waiting their turn ----------
+  /**
+   * An effect that triggers never interrupts: it waits until whatever is happening has finished.
+   * `settle` then runs what is waiting. The player whose turn it is goes first, each player picks
+   * the order of their own, and new effects join the pile.
+   */
+  later(p: number, name: string, run: () => Gen) { this.queue.push({ p, name, run }); }
+  private fire<A extends unknown[]>(p: number, me: Inst, hook: ((g: Game, me: Inst, p: number, ...rest: A) => Gen) | undefined, ...rest: A) {
+    if (hook) this.later(p, me.card.name, () => hook(this, me, p, ...rest));
+  }
+  *settle(): Gen {
+    for (let p = this.active; this.queue.length; ) {
+      const mine = this.queue.filter((q, i, all) => q.p === p && all.findIndex((x) => x.p === p && x.name === q.name) === i);
+      if (!mine.length) { p = 1 - p; continue; }
+      const [next] = yield* this.choose(p, "These happen at the same moment. Which goes first?", mine, (q) => q.name, (q) => 50 - mine.indexOf(q));
+      this.queue.splice(this.queue.indexOf(next), 1);
+      yield* next.run();
+    }
+  }
+
   // ---------- cards moving around ----------
   draw(p: number, n = 1) {
     for (let k = 0; k < n; k++) {
@@ -244,12 +268,13 @@ export class Game {
   ready(i: Inst) { if (!i.marks[0].noReady && !i.marks[1].noReady) i.spent = false; }
   readyEddies(p: number, n: number) { for (const e of this.ps[p].eddies.filter((x) => x.spent).slice(0, n)) e.spent = false; }
 
-  /** Take a Unit off the field. Its Gear goes to the same place, and a Go Solo Legend is gone for good. */
+  /** Take a Unit off the field. Its Gear goes to the same place. A Legend is out of the game, but its Gear isn't. */
   leave(i: Inst, to: "trash" | "hand" | "bottom") {
     if (!this.take(this.ps[i.owner].field, i)) return;
-    const all = [i, ...i.gear.splice(0)];
-    if (isLegend(i)) for (const x of all) (this.clean(x), this.ps[i.owner].removed.push(x));
-    else if (to === "bottom") this.toBottom(i.owner, all);
+    const all = i.gear.splice(0);
+    if (isLegend(i)) (this.clean(i), this.ps[i.owner].removed.push(i));
+    else all.unshift(i);
+    if (to === "bottom") this.toBottom(i.owner, all);
     else for (const x of all) to === "hand" ? this.toHand(x) : this.toTrash(x);
   }
   bury(i: Inst) { this.say(1 - i.owner, `${i.card.name} goes to the bottom of the deck.`); this.leave(i, "bottom"); }
@@ -268,17 +293,18 @@ export class Game {
       return false;
     }
     const gear = [...i.gear], arasaka = tag(i, "Arasaka");
-    const watchers = [0, 1].flatMap((q) => this.onField(q, "yorinobu-arasaka-steel-dragon"));
+    const watchers = arasaka && !this.ps[0].t.mourned ? [0, 1].flatMap((q) => this.onField(q, "yorinobu-arasaka-steel-dragon")) : [];
+    if (arasaka) this.ps[0].t.mourned = 1;
     this.leave(i, "trash");
     this.say(1 - p, `${i.card.name} is defeated.`);
-    yield* FX[i.card.id]?.defeated?.(this, i, p) ?? [];
-    for (const g of gear) yield* FX[g.card.id]?.defeated?.(this, g, p, i) ?? [];
-    if (gear.length && this.up(p, "river-ward-detective-on-the-hunt")) {
-      const top = side.deck.slice(0, 2);
-      const x = yield* this.card(p, "River Ward: trash one of your top 2 cards", top, (c) => 20 - this.keep(p, c.card));
-      if (x) { this.take(side.deck, x); this.toTrash(x); }
-    }
-    for (const y of watchers) if (arasaka && this.ps[y.owner].field.includes(y) && !y.t.mourned) { y.t.mourned = 1; this.draw(y.owner); }
+    this.fire(p, i, FX[i.card.id]?.defeated, i);
+    for (const g of gear) this.fire(p, g, FX[g.card.id]?.defeated, i);
+    const ward = gear.length && this.up(p, "river-ward-detective-on-the-hunt");
+    if (ward) this.fire(p, ward, function* (g) {
+      const x = yield* g.card(p, "River Ward: trash one of your top 2 cards", side.deck.slice(0, 2), (c) => 20 - g.keep(p, c.card));
+      if (x) { g.take(side.deck, x); g.toTrash(x); }
+    });
+    for (const y of watchers) this.fire(y.owner, y, function* (g) { g.draw(y.owner); });
     return true;
   }
   *defeatGear(g: Inst) {
@@ -289,20 +315,23 @@ export class Game {
   }
 
   // ---------- money ----------
-  money(p: number, except?: Inst) { return this.ps[p].eddies.filter((e) => !e.spent).length + this.ps[p].legends.filter((l) => !l.spent && l !== except).length; }
+  /** Any ready Legend can pay 1, unless it's face-up without a Sell tag. */
+  private pays(l: Inst) { return !l.spent && (!l.up || l.card.sell); }
+  money(p: number, except?: Inst) { return this.ps[p].eddies.filter((e) => !e.spent).length + this.ps[p].legends.filter((l) => this.pays(l) && l !== except).length; }
   /** Pays with Eddies first, then the Legends that lose least by being spent. */
   *pay(p: number, n: number, except?: Inst): Gen {
     for (const e of this.ps[p].eddies) if (n > 0 && !e.spent) (e.spent = true), n--;
     const useful = (l: Inst) => (l.up && FX[l.card.id]?.acts?.some((a) => a.spend) ? 2 : l.up ? 1 : 0);
-    for (const l of [...this.ps[p].legends].sort((a, b) => useful(a) - useful(b))) if (n > 0 && !l.spent && l !== except) { n--; yield* this.spend(l); }
+    for (const l of [...this.ps[p].legends].sort((a, b) => useful(a) - useful(b))) if (n > 0 && this.pays(l) && l !== except) { n--; yield* this.spend(l); }
   }
+  /** Spending is where "when spent" effects start waiting, whatever the card was spent for. */
   *spend(i: Inst): Gen {
     if (i.spent) return;
     i.spent = true;
     const p = i.owner;
-    if (i.gear.length) for (const _ of this.onField(p, "alt-cunningham-mother-of-daemons")) this.draw(p);
-    yield* FX[i.card.id]?.spent?.(this, i, p, i) ?? [];
-    for (const g of [...i.gear]) yield* FX[g.card.id]?.spent?.(this, g, p, i) ?? [];
+    if (i.gear.length) for (const _ of this.onField(p, "alt-cunningham-mother-of-daemons")) this.fire(p, _, function* (g) { g.draw(p); });
+    this.fire(p, i, FX[i.card.id]?.spent, i);
+    for (const g of i.gear) this.fire(p, g, FX[g.card.id]?.spent, i);
   }
 
   price(p: number, i: Inst): number {
@@ -330,13 +359,13 @@ export class Game {
     if (v === g.value) return;
     this.say(p, `${this.who(p)} changes ${owner === p ? "their own" : "a rival"} d${g.sides} from ${g.value} to ${v}.`);
     g.value = v;
-    if (owner !== p) yield* this.meddled(owner);
+    if (owner !== p) this.meddled(owner);
   }
-  *meddled(p: number): Gen {
-    for (const _ of this.onField(p, "meredith-stout-stone-cold-corpo")) {
-      const x = yield* this.card(p, "Meredith Stout: take a card from your trash?", this.ps[p].trash, (c) => this.keep(p, c.card), true);
-      if (x) { this.take(this.ps[p].trash, x); this.toHand(x); }
-    }
+  meddled(p: number) {
+    for (const m of this.onField(p, "meredith-stout-stone-cold-corpo")) this.fire(p, m, function* (g) {
+      const x = yield* g.card(p, "Meredith Stout: take a card from your trash?", g.ps[p].trash, (c) => g.keep(p, c.card), true);
+      if (x) { g.take(g.ps[p].trash, x); g.toHand(x); }
+    });
   }
   /** Change one Gig by up to `down` / `up`. Returns the Gig, or undefined if nothing was changed. */
   *bump(p: number, down: number, up: number, mineOnly = false): Gen<Gig | undefined> {
@@ -363,52 +392,57 @@ export class Game {
     a[a.indexOf(mine)] = theirs;
     b[b.indexOf(theirs)] = mine;
     this.say(p, `${this.who(p)} swaps a d${mine.sides} at ${mine.value} for a d${theirs.sides} at ${theirs.value}.`);
-    yield* this.meddled(1 - p);
+    this.meddled(1 - p);
   }
+  /**
+   * All the Gigs are picked first, then the defender may save some, then the rest move together.
+   * Only after that do "when it steals" effects start waiting, so they see every stolen Gig.
+   */
   *steal(i: Inst, n: number, ok: (g: Gig) => boolean = () => true): Gen<number> {
-    const p = i.owner, foe = 1 - p, side = this.ps[p], G = this.ps[foe];
-    let got = 0;
+    const p = i.owner, foe = 1 - p, side = this.ps[p], G = this.ps[foe], pw = this.power(i);
+    const like = side.likes.low > side.likes.high ? -0.2 : 0.2;
+    let take: Gig[] = [];
     for (let k = 0; k < n; k++) {
-      const pw = this.power(i);
-      const open = G.gigs.filter((g) => ok(g) && !(G.guard.fang && g.value > pw) && !(G.guard.westbrook && isLegend(i) && g.value < pw));
-      const like = side.likes.low > side.likes.high ? -0.2 : 0.2;
-      const [g] = yield* this.choose(p, `${i.card.name} steals: choose a Gig`, open, (x) => `d${x.sides} at ${x.value}`, (x) => 5 + x.value * like + (this.hasValue(p, x.value) ? side.likes.exact * 0.2 : 0));
-      if (!g) break;
-      if (this.onField(foe, "alt-cunningham-mother-of-daemons").length) {
-        const save = yield* this.discard(foe, 1, { optional: true, ok: (c) => c.card.cost === g.value, prompt: `Discard a card with cost ${g.value} to keep your d${g.sides}?`, value: 25 });
-        if (save.length) { this.say(foe, `Alt Cunningham protects the d${g.sides}.`); continue; }
-      }
-      G.gigs.splice(G.gigs.indexOf(g), 1);
-      side.gigs.push(g);
-      got++;
-      this.say(p, `${i.card.name} steals a d${g.sides} at ${g.value}.`);
-      this.checkGigs();
-      yield* this.stole(i, g);
+      const open = G.gigs.filter((g) => ok(g) && !take.includes(g) && !(G.guard.fang && g.value > pw) && !(G.guard.westbrook && isLegend(i) && g.value < pw));
+      take.push(...(yield* this.choose(p, `${i.card.name} steals: choose a Gig`, open, (x) => `d${x.sides} at ${x.value}`, (x) => 5 + x.value * like + (this.hasValue(p, x.value) ? side.likes.exact * 0.2 : 0))));
     }
-    if (got) {
-      if (!i.t.stole && i.gear.some((x) => x.card.id === "gorilla-arms") && !i.t.gorilla) {
-        i.t.gorilla = 1;
-        i.t.stole = 1;
-        yield* this.steal(i, 1, (g) => !this.hasValue(p, g.value));
-      }
-      i.t.stole = 1;
-      if (this.up(p, "evelyn-parker-beautiful-enigma") && (tag(i, "Corpo") || tag(i, "Ganger"))) this.readyEddies(p, 1);
+    for (const g of [...take]) for (const _ of this.onField(foe, "alt-cunningham-mother-of-daemons")) if (take.includes(g)) {
+      const save = yield* this.discard(foe, 1, { optional: true, ok: (c) => c.card.cost === g.value, prompt: `Discard a card with cost ${g.value} to keep your d${g.sides}?`, value: 25 });
+      if (save.length) { this.say(foe, `Alt Cunningham protects the d${g.sides}.`); take = take.filter((x) => x !== g); }
     }
-    return got;
+    if (!take.length) return 0;
+    G.gigs = G.gigs.filter((g) => !take.includes(g));
+    side.gigs.push(...take);
+    for (const g of take) this.say(p, `${i.card.name} steals a d${g.sides} at ${g.value}.`);
+    this.checkGigs();
+    for (const g of take) this.stole(i, g, pw);
+    if (!i.t.stole) for (const x of i.gear) if (x.card.id === "gorilla-arms")
+      this.fire(p, x, function* (g) { yield* g.steal(i, 1 - (i.t.fewer ?? 0), (d) => !g.hasValue(p, d.value)); });
+    i.t.stole = 1;
+    if (i.t.doomed) i.t.caught = 1;
+    const evelyn = this.up(p, "evelyn-parker-beautiful-enigma");
+    if (evelyn && (tag(i, "Corpo") || tag(i, "Ganger"))) this.fire(p, evelyn, function* (g) { g.readyEddies(p, 1); });
+    return take.length;
   }
-  private *stole(i: Inst, g: Gig): Gen {
-    const p = i.owner;
-    yield* FX[i.card.id]?.stole?.(this, i, p, g) ?? [];
-    if (g.sides === 6) for (const _ of this.onField(p, "6th-street-recruits")) yield* this.bump(p, 0, 6);
-    if (isLegend(i) && this.legendsAll(p).some((l) => l.card.id === "rogue-amendiares-preem-solo")) {
-      if (g.value % 2 === 0) this.draw(p);
-      else yield* this.discard(1 - p);
-    }
-    for (const r of this.onField(p, "rogue-amendiares-queen-of-the-afterlife")) if (r !== i && !r.t.cut && g.value < this.power(i)) { r.t.cut = 1; this.readyEddies(p, 2); }
+  /** Once for each stolen Gig. */
+  private stole(i: Inst, gig: Gig, pw: number) {
+    const p = i.owner, t = this.ps[p].t;
+    this.fire(p, i, FX[i.card.id]?.stole, gig);
+    if (gig.sides === 6) for (const r of this.onField(p, "6th-street-recruits")) this.fire(p, r, function* (g) { yield* g.bump(p, 0, 6); });
+    const rogue = isLegend(i) && this.legendsAll(p).find((l) => l.card.id === "rogue-amendiares-preem-solo");
+    if (rogue) this.fire(p, rogue, function* (g) { if (gig.value % 2 === 0) g.draw(p); else yield* g.discard(1 - p); });
+    if (gig.value >= pw) return;
+    // "The first time another friendly Unit…" counts thefts from before she arrived.
+    for (const r of this.onField(p, "rogue-amendiares-queen-of-the-afterlife"))
+      if (r !== i && !Object.keys(t).some((k) => k.startsWith("cut") && k !== `cut${r.uid}`)) this.fire(p, r, function* (g) { g.readyEddies(p, 2); });
+    t[`cut${i.uid}`] = 1;
   }
 
   // ---------- playing cards ----------
-  playable(p: number, i: Inst) { return i.card.type !== "Gear" ? FX[i.card.id]?.can?.(this, p) ?? true : this.hosts(p).length > 0; }
+  /** Only Gear needs somewhere to go. A Program can be played with nothing to aim at; it does what it can. */
+  playable(p: number, i: Inst) { return i.card.type !== "Gear" || this.hosts(p).length > 0; }
+  aimless(p: number, i: Inst) { return FX[i.card.id]?.can?.(this, p) === false; }
+  want(p: number, i: Inst) { return this.aimless(p, i) ? -1 : FX[i.card.id]?.ai?.(this, p); }
 
   /** Play a card that has already been taken from its zone and paid for. */
   *resolve(p: number, i: Inst, opts: { after?: "bottom"; hosts?: Inst[]; hitUnits?: boolean } = {}): Gen<Inst> {
@@ -420,7 +454,7 @@ export class Game {
       i.t.fresh = 1;
       if (opts.hitUnits) i.t.hitUnits = 1;
       side.field.push(i);
-      yield* FX[i.card.id]?.play?.(this, i, p) ?? [];
+      this.fire(p, i, FX[i.card.id]?.play);
     } else if (type === "Gear") {
       const h = yield* this.card(p, `Equip ${i.card.name} to`, opts.hosts ?? this.hosts(p), (x) => this.hostScore(x, i));
       if (!h) { this.toTrash(i); return i; }
@@ -431,22 +465,23 @@ export class Game {
     } else {
       side.t.programs = (side.t.programs ?? 0) + 1;
       side.t.nextProgram = 0;
-      if (tag(i, "Braindance") && this.up(p, "judy-alvarez-braindance-maestro")) {
-        const u = yield* this.card(p, "Judy Alvarez: +1 power to", side.field, (x) => this.worth(x));
+      const judy = tag(i, "Braindance") && this.up(p, "judy-alvarez-braindance-maestro");
+      if (judy) this.fire(p, judy, function* (g) {
+        const u = yield* g.card(p, "Judy Alvarez: +1 power to", side.field, (x) => g.worth(x));
         if (u) u.t.pow = (u.t.pow ?? 0) + 1;
-      }
+      });
       yield* FX[i.card.id]?.play?.(this, i, p) ?? [];
       if (opts.after === "bottom") this.toBottom(p, [i]);
       else this.toTrash(i);
     }
-    if (type !== "Program" && i.card.color === "Blue" && !side.t.blue) {
-      side.t.blue = 1;
-      if (this.up(p, "jackie-welles-pour-one-out-for-me")) {
-        const g = yield* this.bump(p, 2, 0, true);
-        if (g?.value === 1) this.draw(p);
-      }
-    }
+    if (type !== "Program") this.blue(p, i);
     return i;
+  }
+  private blue(p: number, i: Inst) {
+    if (i.card.color !== "Blue" || this.ps[p].t.blue) return;
+    this.ps[p].t.blue = 1;
+    const jackie = this.up(p, "jackie-welles-pour-one-out-for-me");
+    if (jackie) this.fire(p, jackie, function* (g) { if ((yield* g.bump(p, 2, 0, true))?.value === 1) g.draw(p); });
   }
   private hostScore(h: Inst, g: Inst) {
     const field = this.ps[h.owner].field.includes(h);
@@ -459,15 +494,20 @@ export class Game {
     if (!free) yield* this.pay(p, this.price(p, i));
     if (this.take(zone, i)) yield* this.resolve(p, i, opts);
   }
-  *goSolo(p: number, l: Inst): Gen {
-    yield* this.pay(p, this.soloPrice(p, l), l);
+  /** Go Solo, or with `plain` the ordinary way: for the printed cost, with Lag, spent if it was spent. */
+  *goSolo(p: number, l: Inst, plain = false): Gen {
+    let n = plain ? cost(l) : this.soloPrice(p, l);
+    // It arrives ready, so it may as well pay 1 towards itself.
+    if (!plain && n > 0 && this.pays(l)) { n--; yield* this.spend(l); }
+    yield* this.pay(p, n, l);
     this.take(this.ps[p].legends, l);
-    l.spent = false;
-    l.lag = false;
+    if (!plain) l.spent = false;
+    l.lag = plain;
     l.t.fresh = 1;
     this.ps[p].field.push(l);
-    this.say(p, `${l.card.name} goes solo.`);
-    yield* FX[l.card.id]?.play?.(this, l, p) ?? [];
+    this.say(p, plain ? `${this.who(p)} plays ${l.card.name}.` : `${l.card.name} goes solo.`);
+    this.fire(p, l, FX[l.card.id]?.play);
+    this.blue(p, l);
   }
   *call(p: number, opts: { free?: boolean; which?: Inst } = {}): Gen {
     const side = this.ps[p], down = side.legends.filter((l) => !l.up);
@@ -477,21 +517,23 @@ export class Game {
     const l = opts.which ?? down[Math.floor(this.rand() * down.length)];
     l.up = true;
     this.say(p, `${this.who(p)} Calls ${l.card.name}.`);
-    yield* FX[l.card.id]?.call?.(this, l, p) ?? [];
+    this.fire(p, l, FX[l.card.id]?.call);
   }
   canCallFree(p: number) { return !this.ps[p].t.called && this.ps[p].legends.some((l) => !l.up); }
 
   // ---------- options shared by the main phase and reactions ----------
   private abilities(p: number, quickOnly: boolean) {
-    const out: { me: Inst; host: Inst; act: Act; price: number }[] = [];
+    const out: { me: Inst; host: Inst; act: Act; price: number; dud: boolean }[] = [];
     const add = (me: Inst, host: Inst) => {
       for (const act of FX[me.card.id]?.acts ?? []) {
         if (quickOnly && !act.quick) continue;
         const price = typeof act.cost === "function" ? act.cost(this, p) : act.cost;
         const field = this.ps[p].field.includes(host);
         if (act.spend && (host.spent || (field && host.lag))) continue;
-        if (this.money(p, act.spend ? host : undefined) < price || (act.ok && !act.ok(this, me, p))) continue;
-        out.push({ me, host, act, price });
+        if (this.money(p, act.spend ? host : undefined) < price) continue;
+        // You may use an ability that does nothing. That's only worth offering when spending the card sets off its Gear.
+        const dud = !!act.ok && !act.ok(this, me, p);
+        if (!dud || (act.spend && host.gear.length)) out.push({ me, host, act, price, dud });
       }
     };
     for (const h of this.hosts(p)) { add(h, h); for (const g of h.gear) add(g, h); }
@@ -536,14 +578,14 @@ export class Game {
     this.say(p, `${i.card.name} attacks ${t ? t.card.name : "the Gig area"}.`);
     i.t.hitReady = 0;
     try {
+      // "When spent" and Attack effects start waiting together, and all finish before the rival reacts.
       yield* this.spend(i);
-      if (tag(i, "Arasaka") && this.up(p, "yorinobu-arasaka-embracing-destruction") && !this.ps[p].t.yorinobu) {
-        this.ps[p].t.yorinobu = 1;
-        this.draw(p);
-        if (this.cred(p) < 20) yield* this.discard(p);
-      }
-      yield* FX[i.card.id]?.attack?.(this, i, p) ?? [];
-      for (const g of [...i.gear]) yield* FX[g.card.id]?.attack?.(this, g, p) ?? [];
+      const yori = tag(i, "Arasaka") && !this.ps[p].t.yorinobu && this.up(p, "yorinobu-arasaka-embracing-destruction");
+      if (tag(i, "Arasaka")) this.ps[p].t.yorinobu = 1;
+      if (yori) this.fire(p, yori, function* (g) { g.draw(p); if (g.cred(p) < 20) yield* g.discard(p); });
+      this.fire(p, i, FX[i.card.id]?.attack);
+      for (const g of i.gear) this.fire(p, g, FX[g.card.id]?.attack);
+      yield* this.settle();
       yield* this.reactions(1 - p);
       const atk = this.atk;
       if (!this.ps[p].field.includes(i)) return;
@@ -554,6 +596,7 @@ export class Game {
         if (n) yield* this.steal(i, n);
         else this.say(p, `${i.card.name} steals nothing.`);
       }
+      yield* this.settle();
     } finally {
       this.atk = null;
     }
@@ -572,55 +615,63 @@ export class Game {
       if (!this.ps[a.p].field.includes(a.att) || (a.target && !side.field.includes(a.target))) return;
       const todo: { o: Option; run: () => Gen }[] = [];
       const free = a.att.card.id === "mt0d12-flathead" && this.behindCred(a.p);
-      if (!a.blocked && !free) for (const b of side.field) if (!b.spent && this.blocker(b) && b !== a.target) {
+      // A second Blocker may take over from the first.
+      if (!free) for (const b of side.field) if (!b.spent && this.blocker(b) && b !== a.target) {
         const mine = this.versus(b, a.att), pw = this.versus(a.att, b);
         const s = this.threat() + (mine >= pw ? this.worth(a.att) : 0) - (mine <= pw ? this.worth(b) * 1.1 : 0);
         todo.push({ o: { label: `Block with ${b.card.name} (${this.power(b)} power)`, score: s, uid: b.uid, kind: "block" }, run: () => this.block(p, b) });
       }
       for (const c of side.hand) if (c.card.type === "Program" && c.card.text.includes("[QUICK]") && this.price(p, c) <= this.money(p) && this.playable(p, c))
-        todo.push({ o: { label: `Play ${c.card.name} (${this.price(p, c)})`, score: FX[c.card.id]?.ai?.(this, p) ?? -1, uid: c.uid, kind: "play" }, run: () => this.playFrom(p, c, side.hand, false) });
-      for (const x of this.abilities(p, true)) todo.push({ o: { label: `${x.me.card.name}: ${x.act.text}`, score: x.act.ai(this, x.me, p), uid: x.host.uid, kind: "use" }, run: () => this.use(p, x) });
+        todo.push({ o: { label: this.playLabel(p, c), score: this.want(p, c) ?? -1, uid: c.uid, kind: "play" }, run: () => this.playFrom(p, c, side.hand, false) });
+      for (const x of this.abilities(p, true)) todo.push({ o: { label: `${x.me.card.name}: ${x.act.text}`, score: x.dud ? -1 : x.act.ai(this, x.me, p), uid: x.host.uid, kind: "use" }, run: () => this.use(p, x) });
       if (this.canCallFree(p) && this.money(p) >= 1) todo.push({ o: { label: "Call a Legend (1)", score: 2, kind: "call" }, run: () => this.call(p) });
       if (!todo.length) return;
       const what = a.target ? a.target.card.name : "your Gigs";
       const [n] = yield { p, prompt: `${a.att.card.name} (${this.power(a.att)} power) is attacking ${what}. React?`, min: 1, max: 1, kind: "react", opts: [...todo.map((x) => x.o), { label: "Let it happen", score: 0, kind: "pass" }] };
       if (n >= todo.length) return;
       yield* todo[n].run();
+      yield* this.settle();
     }
   }
+  private playLabel(p: number, c: Inst) { return `Play ${c.card.name} (${this.price(p, c)})${this.aimless(p, c) ? ", no target" : ""}`; }
   private *block(p: number, b: Inst): Gen {
     const a = this.atk!;
     a.blocked = true;
     a.target = b;
     this.say(p, `${b.card.name} blocks.`);
     yield* this.spend(b);
-    yield* FX[b.card.id]?.blocks?.(this, b, p) ?? [];
-    if (this.up(p, "goro-takemura-vengeful-bodyguard")) {
-      const d = yield* this.discard(p, 1, { optional: true, prompt: "Goro Takemura: discard 1 to draw 1?", value: 6 });
-      if (d.length) this.draw(p);
-    }
+    this.fire(p, b, FX[b.card.id]?.blocks);
+    const goro = this.up(p, "goro-takemura-vengeful-bodyguard");
+    if (goro) this.fire(p, goro, function* (g) {
+      const d = yield* g.discard(p, 1, { optional: true, prompt: "Goro Takemura: discard 1 to draw 1?", value: 6 });
+      if (d.length) g.draw(p);
+    });
   }
   private *fight(a: Inst, b: Inst): Gen {
     const pa = this.versus(a, b), pb = this.versus(b, a);
     const auto = (x: Inst, y: Inst) => x.card.id === "johnny-silverhand-never-stop-fighting" && tag(y, "Corpo");
     const aWins = auto(a, b) || (pa > pb && !auto(b, a)), bWins = !aWins && (auto(b, a) || pb > pa);
     this.say(a.owner, `${a.card.name} (${pa}) fights ${b.card.name} (${pb}).`);
-    a.t.fought = b.t.fought = 1;
+    for (const x of [a, b]) if (x.t.doomed) x.t.caught = 1;
     const lose = [...(bWins || !aWins ? [[a, b]] : []), ...(aWins || !bWins ? [[b, a]] : [])] as [Inst, Inst][];
-    const extra: Inst[] = [];
-    for (const [l, w] of lose) if (l.card.id === "maelstrom-zealots" || this.ps[l.owner].t.revenge) { this.ps[l.owner].t.revenge = 0; if (!lose.some(([x]) => x === w)) extra.push(w); }
-    const kills = lose.filter(([l]) => !l.t.safe && !this.ps[l.owner].t.shield).map(([l]) => l);
+    for (const [l, w] of lose) {
+      // These don't replace the loss. Both Units can end up defeated.
+      const why = l.card.id === "maelstrom-zealots" ? l.card.name : l.t.revenge ? "Safety Override" : "";
+      if (why) this.later(l.owner, why, () => this.doom(w));
+      l.t.revenge = 0;
+    }
+    const w = aWins ? a : bWins ? b : null;
+    if (w) {
+      this.fire(w.owner, w, FX[w.card.id]?.won);
+      for (const g of w.gear) this.fire(w.owner, g, FX[g.card.id]?.won);
+      if (w.t.appetite && Math.abs(pa - pb) >= 3) { w.t.appetite--; this.later(w.owner, "Appetite for Destruction", () => this.feast(w)); }
+    }
+    // A Unit with 0 power can win or tie a fight, but it can't defeat anything.
+    const kills = lose.filter(([l, x]) => (x === a ? pa : pb) > 0 && !l.t.safe && !this.ps[l.owner].t.shield).map(([l]) => l);
     for (const s of this.ps) s.t.shield = 0; // "the next time" is used up by this fight, whoever won
     for (const l of kills) yield* this.defeat(l);
-    for (const w of extra) yield* this.defeat(w);
-    const w = aWins ? a : bWins ? b : null;
-    if (w && this.ps[w.owner].field.includes(w)) {
-      yield* FX[w.card.id]?.won?.(this, w, w.owner) ?? [];
-      for (const g of [...w.gear]) yield* FX[g.card.id]?.won?.(this, g, w.owner) ?? [];
-      const mine = this.ps[w.owner].t;
-      if (mine.appetite && Math.abs(pa - pb) >= 3) { mine.appetite--; yield* this.steal(w, 1); }
-    }
   }
+  private *feast(w: Inst): Gen { yield* this.steal(w, 1 - (w.t.fewer ?? 0)); }
 
   // ---------- turns ----------
   private *rollIn(p: number): Gen {
@@ -633,7 +684,7 @@ export class Game {
     const roll = () => { const v = 1 + Math.floor(this.rand() * s); this.say(p, `${this.who(p)} rolls ${v} on a d${s}.`); return v; };
     let v = roll();
     if (kerry && (yield* this.yes(p, `You rolled ${v} on the d${s}. Reroll once?`, v > 1 && v < s && v < s * 0.7 ? 1 : -1))) v = roll();
-    if (kerry && (v === 1 || v === s)) this.draw(p, s === 20 ? 3 : 1); // an ignored roll doesn't count
+    if (kerry && (v === 1 || v === s)) this.fire(p, kerry, function* (g) { g.draw(p, s === 20 ? 3 : 1); }); // an ignored roll doesn't count
     side.gigs.push({ id: this.uid++, sides: s, value: v });
     this.checkGigs();
   }
@@ -651,8 +702,8 @@ export class Game {
         if (c.card.sell && !side.t.sold) add(`Sell ${c.card.name}`, side.eddies.length >= 9 || (side.hand.length <= 1 && side.eddies.length >= 5) ? -1 : 45 - this.keep(p, c.card), "sell", c.uid, () => this.sell(p, c));
         const price = this.price(p, c);
         if (c.card.cost != null && price <= money && this.playable(p, c)) {
-          const s = FX[c.card.id]?.ai?.(this, p) ?? (c.card.type === "Unit" ? 16 + price * 2 : c.card.type === "Gear" ? (side.field.some((u) => this.power(u) > 0) ? 12 + price : 3) : 8 + price);
-          add(`Play ${c.card.name} (${price})`, s, "play", c.uid, () => this.playFrom(p, c, side.hand, false));
+          const s = this.want(p, c) ?? (c.card.type === "Unit" ? 16 + price * 2 : c.card.type === "Gear" ? (side.field.some((u) => this.power(u) > 0) ? 12 + price : 3) : 8 + price);
+          add(this.playLabel(p, c), s, "play", c.uid, () => this.playFrom(p, c, side.hand, false));
         }
       }
       if (this.canCallFree(p)) {
@@ -660,9 +711,11 @@ export class Game {
         if (panam) add("Call a Legend (free)", 40, "call", undefined, () => this.call(p, { free: true }));
         else if (money >= 1) add("Call a Legend (1)", 11, "call", undefined, () => this.call(p));
       }
-      for (const l of side.legends) if (l.up && canSolo(l.card) && this.soloPrice(p, l) <= this.money(p, l))
+      for (const l of side.legends) if (l.up && l.card.cost != null && (!canSolo(l.card) || this.soloPrice(p, l) > cost(l)) && cost(l) <= this.money(p, l))
+        add(`Play ${l.card.name} with Lag (${cost(l)})`, 6 + this.power(l), "play", l.uid, () => this.goSolo(p, l, true));
+      for (const l of side.legends) if (l.up && canSolo(l.card) && this.soloPrice(p, l) <= this.money(p))
         add(`${l.card.name}: Go Solo (${this.soloPrice(p, l)})`, 15 + this.power(l) + (l.card.id.startsWith("adam") && this.ps[1 - p].field.length ? 8 : 0), "solo", l.uid, () => this.goSolo(p, l));
-      for (const x of this.abilities(p, false)) add(`${x.me.card.name}: ${x.act.text}`, x.act.ai(this, x.me, p), "use", x.host.uid, () => this.use(p, x));
+      for (const x of this.abilities(p, false)) add(`${x.me.card.name}: ${x.act.text}`, x.dud ? -1 : x.act.ai(this, x.me, p), "use", x.host.uid, () => this.use(p, x));
       let forced = false;
       for (const u of side.field) {
         const t = this.targets(u);
@@ -675,6 +728,7 @@ export class Game {
       const [n] = yield { p, prompt: forced ? "Your turn. A Unit must attack before you can end it." : "Your turn", min: 1, max: 1, kind: "main", opts: todo.map((x) => x.o) };
       if (todo[n].o.kind === "end") return;
       yield* todo[n].run();
+      yield* this.settle();
     }
   }
   private *sell(p: number, c: Inst): Gen {
@@ -685,6 +739,8 @@ export class Game {
     if (c.card.type === "Gear") for (const g of this.onField(p, "gloria-martinez-on-the-clock")) { const u = yield* this.card(p, "Gloria: +2 power to", this.ps[p].field.filter((x) => x !== g), (x) => this.worth(x)); if (u) u.t.pow = (u.t.pow ?? 0) + 2; }
   }
 
+  private *cash(p: number, n: number): Gen { this.readyEddies(p, n); }
+  private *doom(u: Inst): Gen { yield* this.defeat(u); }
   private everyone() { return this.ps.flatMap((s) => [...s.field, ...s.legends, ...s.eddies]); }
 
   private *turn(p: number, opening: boolean): Gen {
@@ -696,25 +752,27 @@ export class Game {
     side.guard = {};
     // Winning is checked before anything else happens.
     if (side.gigs.length >= 7) this.win(p, "Started the turn with seven Gigs.");
-    for (const i of [...side.field, ...side.legends, ...side.eddies]) if (!(opening && isLegend(i))) this.ready(i);
     for (const i of this.everyone()) i.marks[p] = {};
+    const hanako = this.up(p, "hanako-arasaka-daughter-of-the-emperor");
+    if (hanako) this.fire(p, hanako, function* (g) { if (g.pairs(p)) g.draw(p, g.pairs(p)); });
+    yield* this.settle();
+    for (const i of [...side.field, ...side.legends, ...side.eddies]) if (!(opening && isLegend(i))) this.ready(i);
     this.draw(p);
-    if (this.up(p, "hanako-arasaka-daughter-of-the-emperor") && this.pairs(p)) this.draw(p, this.pairs(p));
     yield* this.rollIn(p);
+    yield* this.settle();
     yield* this.main(p);
 
-    for (const u of [...side.field]) if (side.field.includes(u)) {
-      yield* FX[u.card.id]?.end?.(this, u, p) ?? [];
-      for (const g of [...u.gear]) yield* FX[g.card.id]?.end?.(this, g, p) ?? [];
+    for (const i of [...side.field, ...side.legends.filter((l) => l.up)]) {
+      this.fire(p, i, FX[i.card.id]?.end);
+      for (const g of i.gear) this.fire(p, g, FX[g.card.id]?.end);
     }
-    for (const l of [...side.legends]) if (l.up) {
-      yield* FX[l.card.id]?.end?.(this, l, p) ?? [];
-      for (const g of [...l.gear]) yield* FX[g.card.id]?.end?.(this, g, p) ?? [];
-    }
-    for (const u of this.ps.flatMap((s) => [...s.field])) if (u.t.doomed && (u.t.stole || u.t.fought)) yield* this.defeat(u);
+    for (let k = side.t.dying ?? 0; k > 0; k--) this.later(p, "Dying Night", () => this.cash(p, 2));
+    for (const u of this.ps.flatMap((s) => s.field)) if (u.t.caught) this.later(u.t.doomed - 1, `Cyberpsychosis on ${u.card.name}`, () => this.doom(u));
+    yield* this.settle();
     for (const i of this.everyone()) { i.t = {}; for (const g of i.gear) g.t = {}; i.lag = false; for (const q of [0, 1]) if (q !== p && i.owner === p) delete i.marks[q].must; }
     for (const s of this.ps) s.t = {};
     this.lastOf7 = false;
+    this.checkGigs(); // Overtime may start with somebody already on seven
   }
 
   *run(): Gen {

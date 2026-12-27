@@ -92,7 +92,7 @@ export const FX: Record<string, Fx> = {
   "ruthless-lowlife": {},
   "swordwise-huscle": { *attack(g, me, p) { if (g.power(me) >= 5) g.draw(p); } },
   "corpo-security": {},
-  "field-operator": { *play(g, _m, p) { if (g.cred(p) % 2 === 0) g.draw(p); } },
+  "field-operator": { *play(g, _m, p) { if (g.even(p)) g.draw(p); } },
   "goro-takemura-losing-his-way": {
     *attack(g, me, p) { if (g.ps[p].legends.every((l) => l.up)) pow(me, 5); },
     expect: (g, _m, p) => (g.ps[p].legends.every((l) => l.up) ? 5 : 0),
@@ -156,7 +156,7 @@ export const FX: Record<string, Fx> = {
   "gilded-maton": {
     *play(g, _m, p) {
       const prey = foes(g, p).filter((u) => cost(u) <= 3), mine = gearOf(g, p);
-      if (!prey.length || !mine.length) return;
+      if (!mine.length) return;
       const x = yield* g.card(p, "Defeat one of your Gear to defeat a rival Unit?", mine, (i) => best(g, prey) - cost(i) - 3, true);
       if (x) { yield* g.defeatGear(x); yield* killOne(g, p, prey); }
     },
@@ -175,19 +175,20 @@ export const FX: Record<string, Fx> = {
     acts: [{
       text: "reveal your top card; play it free or take it", cost: 1, spend: true, ok: (g, _m, p) => g.ps[p].deck.length > 0, ai: () => 14,
       *run(g, _m, p) {
-        const top = g.ps[p].deck.shift()!;
+        const top = g.ps[p].deck.shift();
+        if (!top) return;
         g.say(p, `Judy reveals ${top.card.name}.`);
-        if (g.playable(p, top) && (yield* g.yes(p, `Play ${top.card.name} for free?`, 5))) yield* g.resolve(p, top);
+        if (g.playable(p, top) && (yield* g.yes(p, `Play ${top.card.name} for free?`, g.aimless(p, top) ? -1 : 5))) yield* g.resolve(p, top);
         else g.toHand(top);
       },
     }],
   },
-  "kerry-eurodyne-the-last-rockerboy": { acts: [{ text: "draw 2", cost: 0, spend: true, ok: (g, _m, p) => g.big(p) > 0, ai: () => 16, *run(g, _m, p) { g.draw(p, 2); } }] },
+  "kerry-eurodyne-the-last-rockerboy": { acts: [{ text: "draw 2", cost: 0, spend: true, ok: (g, _m, p) => g.big(p) > 0, ai: () => 16, *run(g, _m, p) { if (g.big(p)) g.draw(p, 2); } }] },
   "la-llorona-ghost-of-the-past": { *blocks(g, _m, p) { yield* g.bump(p, 0, 3); } },
   "lizzy-wizzy-delicate-weapon": {
     *play(g, _m, p) {
       const { hand, trash } = g.ps[p];
-      const x = yield* g.card(p, "Play a Program with cost 3 or less for free?", [...hand, ...trash].filter((i) => i.card.type === "Program" && cost(i) <= 3 && g.playable(p, i)), (i) => FX[i.card.id]?.ai?.(g, p) ?? 5, true);
+      const x = yield* g.card(p, "Play a Program with cost 3 or less for free?", [...hand, ...trash].filter((i) => i.card.type === "Program" && cost(i) <= 3 && g.playable(p, i)), (i) => g.want(p, i) ?? 5, true);
       if (x) yield* g.playFrom(p, x, hand.includes(x) ? hand : trash, true, { after: "bottom" });
     },
   },
@@ -210,7 +211,7 @@ export const FX: Record<string, Fx> = {
   "mox-inciters": { *play(g, _m, p) { const t = yield* g.card(p, "Choose a rival Unit that must attack next turn", foes(g, p), (i) => 20 - g.power(i)); if (t) t.marks[p].must = 1; } },
   "nadia-fighting-through-grief": {},
   "octant": {},
-  "pacifica-netrunner": { *play(g, _m, p) { if (g.cred(p) % 2 === 0) { const t = yield* g.card(p, "Choose a rival Unit that can't ready", foes(g, p), (i) => g.worth(i) * (i.spent ? 1 : 0.1)); if (t) t.marks[p].noReady = 1; } } },
+  "pacifica-netrunner": { *play(g, _m, p) { if (g.even(p)) { const t = yield* g.card(p, "Choose a rival Unit that can't ready", foes(g, p), (i) => g.worth(i) * (i.spent ? 1 : 0.1)); if (t) t.marks[p].noReady = 1; } } },
   "panam-palmer-strength-through-family": {
     *attack(g, _m, p) {
       const n = g.legendsAll(p).length;
@@ -289,7 +290,7 @@ export const FX: Record<string, Fx> = {
     can: (g, p) => foes(g, p).length > 0, ai: (g, p) => 10 + best(g, foes(g, p)) + foes(g, p).length * 3,
   },
   "all-is-lost": { *play(g, _m, p) { yield* fromTrash(g, p, g.mill(p, 3).filter(isUnitCard), "a Unit"); }, ai: (g, p) => (g.ps[p].deck.length > 8 ? 13 : -1) },
-  "appetite-for-destruction": { can: (g, p) => own(g, p).length > 0, *play(g, _m, p) { g.ps[p].t.appetite = (g.ps[p].t.appetite ?? 0) + 1; }, ai: (g, p) => (own(g, p).some((u) => !u.spent && !u.lag && foes(g, p).some((f) => f.spent && g.power(u) - g.power(f) >= 3)) ? 40 : -1) },
+  "appetite-for-destruction": { can: (g, p) => own(g, p).length > 0, *play(g, _m, p) { const t = yield* g.card(p, "Choose your Unit", own(g, p), (u) => g.power(u) + (u.spent || u.lag ? 0 : 20)); if (t) t.t.appetite = (t.t.appetite ?? 0) + 1; }, ai: (g, p) => (own(g, p).some((u) => !u.spent && !u.lag && foes(g, p).some((f) => f.spent && g.power(u) - g.power(f) >= 3)) ? 40 : -1) },
   "bonnie-and-clyde": {
     can: (g, p) => foes(g, p).some((u) => g.power(u) <= 4),
     *play(g, _m, p) { const small = () => foes(g, p).filter((u) => g.power(u) <= 4); const two = g.behindGigs(p); yield* killOne(g, p, small()); if (two) yield* killOne(g, p, small(), true); },
@@ -314,7 +315,7 @@ export const FX: Record<string, Fx> = {
   },
   "cyberpsychosis": {
     can: (g) => g.ps.some((s) => s.field.some((u) => u.gear.length)),
-    *play(g, _m, p) { const t = yield* g.card(p, "Choose an equipped Unit", g.ps.flatMap((s) => s.field).filter((u) => u.gear.length), (u) => (u.owner === p ? 20 + u.gear.length * 3 + (u.spent || u.lag ? 0 : 10) + (g.atk?.target === u ? 30 : 0) : 1)); if (t) { pow(t, 3 * t.gear.length); t.t.doomed = 1; } },
+    *play(g, _m, p) { const t = yield* g.card(p, "Choose an equipped Unit", g.ps.flatMap((s) => s.field).filter((u) => u.gear.length), (u) => (u.owner === p ? 20 + u.gear.length * 3 + (u.spent || u.lag ? 0 : 10) + (g.atk?.target === u ? 30 : 0) : 1)); if (t) { pow(t, 3 * t.gear.length); t.t.doomed = p + 1; } },
     ai: (g, p) => (g.atk ? rescue(g, p, !!g.atk.target?.gear.length && margin(g) < 3 * g.atk.target.gear.length) : g.ps[p].gigs.length === 6 && own(g, p).some((u) => u.gear.length && !u.spent && !u.lag) ? 30 : -1),
   },
   "detonate": { can: (g, p) => gearOf(g, 1 - p).some((x) => (x.card.power ?? 0) <= 2), *play(g, _m, p) { const t = yield* g.card(p, "Defeat a rival Gear", gearOf(g, 1 - p).filter((x) => (x.card.power ?? 0) <= 2), (x) => cost(x) + (g.atk?.att === x.host ? 5 : 0)); if (t) yield* g.defeatGear(t); }, ai: () => 9 },
@@ -347,7 +348,7 @@ export const FX: Record<string, Fx> = {
     *play(g, _m, p) { for (const q of [p, 1 - p]) { const t = yield* g.card(q, "Defeat one of your Units", own(g, q), (u) => 40 - g.worth(u)); if (t) yield* g.defeat(t); } },
     ai: (g, p) => (Math.min(...foes(g, p).map((u) => g.worth(u))) > Math.min(0, ...own(g, p).map((u) => g.worth(u))) + (own(g, p).length ? 3 : 0) ? 16 : -1),
   },
-  "memory-relapse": { can: (g, p) => foes(g, p).length > 0, *play(g, _m, p) { const t = yield* spendOne(g, p, foes(g, p)); if (t) t.marks[p].noReady = 1; if (g.cred(p) % 2 === 0) g.draw(p); }, ai: (g, p) => tapValue(g, p, () => true) + 5 },
+  "memory-relapse": { can: (g, p) => foes(g, p).length > 0, *play(g, _m, p) { const t = yield* spendOne(g, p, foes(g, p)); if (t) t.marks[p].noReady = 1; if (g.even(p)) g.draw(p); }, ai: (g, p) => tapValue(g, p, () => true) + 5 },
   "nocturne-op55-n1": {
     *play(g, _m, p) {
       const solo = g.ps[p].legends.filter((l) => l.up && l.card.text.includes("[GO SOLO]"));
@@ -384,7 +385,7 @@ export const FX: Record<string, Fx> = {
     },
     ai: (g, p) => (g.ps[p].gigs.some((x) => x.sides === 4 && x.value === 1) || foes(g, p).some((u) => g.power(u) === 0) ? 14 + best(g, foes(g, p).filter((u) => g.power(u) <= 5)) : 2),
   },
-  "safety-override": { *play(g, _m, p) { g.ps[p].t.revenge = 1; }, ai: (g, p) => (g.atk && g.atk.p !== p && g.atk.target && !g.ps[p].t.revenge && margin(g) > 0 ? g.worth(g.atk.att) : -1) },
+  "safety-override": { can: (g, p) => own(g, p).length > 0, *play(g, _m, p) { const t = yield* g.card(p, "Choose your Unit", own(g, p), (u) => (g.atk?.target === u ? 50 : g.worth(u))); if (t) t.t.revenge = 1; }, ai: (g, p) => (g.atk && g.atk.p !== p && g.atk.target && !g.atk.target.t.revenge && margin(g) > 0 ? g.worth(g.atk.att) : -1) },
   "synapse-burnout": { can: (g, p) => own(g, p).length > 0, *play(g, _m, p) { const t = yield* g.card(p, "Choose your Unit", own(g, p), (u) => (g.atk?.target === u ? 50 : g.power(u) + (u.spent ? 0 : 5))); if (t) t.t.synapse = (t.t.synapse ?? 0) + 1; }, ai: (g, p) => rescue(g, p, !!g.atk?.target && margin(g) < g.legendsAll(p).length) },
   "take-control": {
     can: (g, p) => foes(g, p).length > 0,
@@ -440,7 +441,9 @@ export const FX: Record<string, Fx> = {
   "kiroshi-optics": { *attack(g, _m, p) { const l = yield* g.card(p, "Kiroshi Optics: look at a face-down Legend", g.ps[p].legends.filter((x) => !x.up), () => 1); if (l) yield* g.mode(p, `It's ${l.card.name}.`, [{ label: "OK", score: 1 }]); } },
   "mandibular-upgrade": {},
   "zetatech-faceplate": { *spent(g, _m, p) { yield* g.bump(p, 1, 1); if (g.distinct(p) >= 3) g.draw(p); } },
-  "dying-night-v-s-pistol": { *attack(g, _m, p) { yield* g.bump(p, 2, 0); }, *end(g, me, p) { if (me.host && own(g, p).includes(me.host) && me.host.card.name.startsWith("V - ")) g.readyEddies(p, 2); } },
+  "dying-night-v-s-pistol": { // One effect with a promise in it: once a V has attacked, the Eddies ready even if that V is defeated.
+    *attack(g, me, p) { if (me.host?.card.name.startsWith("V - ")) g.ps[p].t.dying = (g.ps[p].t.dying ?? 0) + 1; yield* g.bump(p, 2, 0); },
+  },
   "tetratonic-rippler": { *spent(g, _m, p) { const top = g.ps[p].deck[0]; if (top && (yield* g.yes(p, `Your top card is ${top.card.name}. Trash it?`, 7 - g.keep(p, top.card)))) g.mill(p, 1); } },
   "adrenaline-converter": {},
   "deadman-transmitter": {},
@@ -479,7 +482,7 @@ export const FX: Record<string, Fx> = {
       {
         text: "play a Program from your trash", cost: 1, spend: true,
         ok: (g, me, p) => g.ps[p].trash.some((i) => i.card.type === "Program" && g.playable(p, i) && g.price(p, i) + 1 <= g.money(p, me)),
-        *run(g, _m, p) { const x = yield* g.card(p, "Play a Program from your trash", g.ps[p].trash.filter((i) => i.card.type === "Program" && g.playable(p, i) && g.price(p, i) <= g.money(p)), (i) => FX[i.card.id]?.ai?.(g, p) ?? 5); if (x) yield* g.playFrom(p, x, g.ps[p].trash, false, { after: "bottom" }); },
+        *run(g, _m, p) { const x = yield* g.card(p, "Play a Program from your trash", g.ps[p].trash.filter((i) => i.card.type === "Program" && g.playable(p, i) && g.price(p, i) <= g.money(p)), (i) => g.want(p, i) ?? 5); if (x) yield* g.playFrom(p, x, g.ps[p].trash, false, { after: "bottom" }); },
         ai: () => 13,
       },
     ],

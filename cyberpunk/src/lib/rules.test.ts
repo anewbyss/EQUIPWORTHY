@@ -32,11 +32,11 @@ describe("finding cards in a question", () => {
 describe("when effects happen", () => {
   const cases: [string, StepId[][]][] = [
     ["zetatech-faceplate", [["spend"]]], ["gorilla-arms", [["stolen"]]], ["netwatch-netdriver", [["spend"]]],
-    ["sandevistan", [["end"]]], ["dying-night-v-s-pistol", [["attack"], ["end"]]], ["floor-it", [["play", "react"]]],
-    ["dexter-deshawn-one-last-chance", [["play", "attack"], ["defeated"]]], ["satori-sword-of-saburo", [["won"]]],
+    ["sandevistan", [["end"]]], ["dying-night-v-s-pistol", [["spend"], ["end"]]], ["floor-it", [["play", "react"]]],
+    ["dexter-deshawn-one-last-chance", [["play", "spend"], ["defeated"]]], ["satori-sword-of-saburo", [["won"]]],
     ["riot-shield", [["block"], ["solo"]]], ["mox-inciters", [["play"], ["block"]]], ["deadman-transmitter", [["defeated"]]],
     ["industrial-assembly", [["play"]]], ["rita-wheeler-no-stupid-questions", [["block"], ["spend"]]], ["6th-street-recruits", [["stolen"]]],
-    ["goro-takemura-vengeful-bodyguard", [["ability", "react"], ["block"]]], ["yorinobu-arasaka-embracing-destruction", [["attack"]]],
+    ["goro-takemura-vengeful-bodyguard", [["ability", "react"], ["block"]]], ["yorinobu-arasaka-embracing-destruction", [["spend"]]], ["hanako-arasaka-daughter-of-the-emperor", [["ability"], ["start"]]],
     ["wraith-marauders", [["stolen"]]], ["maelstrom-zealots", [["won"]]], ["delamain-cab", [["end"]]],
     ["alt-cunningham-mother-of-daemons", [["spend"], ["steal"]]], ["overwatch-panam-s-gift", [["ability", "react"]]],
   ];
@@ -62,6 +62,24 @@ describe("verdicts", () => {
   it("gives the order when nothing was compared, and says so when effects tie", () => {
     expect(verdict("gorilla arms and zetatech faceplate on one unit")!.head).toBe("Zetatech Faceplate comes first, then Gorilla Arms.");
     expect(verdict("zetatech faceplate and netwatch netdriver")!.tone).toBe("same");
+  });
+  it("lets you order effects that land together", () => {
+    // "When spent" and Attack effects trigger at the same moment.
+    const v = verdict("can zetatech faceplate happen before kiroshi optics")!;
+    expect([v.tone, v.head, v.source]).toEqual(["same", "You choose the order.", "rules"]);
+    expect(v.notes[0].text).toMatch(/belongs to your rival/);
+    expect(judge("", [card("satori-sword-of-saburo"), card("the-relic-experimental-biochip")], "unit")!.tone).toBe("same");
+  });
+  it("puts a saved Unit ahead of Defeated effects", () => {
+    const v = judge("", [card("the-relic-experimental-biochip"), card("deadman-transmitter")], "unit")!;
+    expect(v.head).toBe("Deadman Transmitter comes first.");
+    expect(v.why).toMatch(/The Relic.*doesn't trigger/);
+  });
+  it("says when an effect is simply always on", () => {
+    expect(judge("", [card("saburo-arasaka-stubborn-patriarch"), card("kiroshi-optics")], "gigs")!.head).toMatch(/^Saburo Arasaka is already in effect/);
+  });
+  it("finishes an ability before what paying for it set off", () => {
+    expect(judge("", [card("zetatech-faceplate"), card("hanako-arasaka-daughter-of-the-emperor")], "turn")!.notes[0].text).toMatch(/Hanako Arasaka finishes first and then Zetatech Faceplate/);
   });
   it("doesn't invent an order for things you do in your main phase", () => {
     expect(verdict("can I play minotaur before kerry eurodyne axe attitude audience")?.tone).not.toBe("yes");
