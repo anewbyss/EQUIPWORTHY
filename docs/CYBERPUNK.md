@@ -1,4 +1,4 @@
-# Night Ledger: Cyberpunk TCG companion
+# Night City Bingo Book: Cyberpunk TCG companion
 
 An unofficial web app in `cyberpunk/`. Run it with `cd cyberpunk && npm install && npm run dev`; test with `npm test`.
 
@@ -15,7 +15,7 @@ An unofficial web app in `cyberpunk/`. Run it with `cd cyberpunk && npm install 
 - Tournament trios: [Deckodex](https://deckodex.com/cyberpunk) open data, linked from each trio.
 - A failed download stops the job, so a partial catalogue never replaces a good one.
 - When printings disagree on a stat, the most common value wins. Known mistakes are corrected in `FIXES`; spelling differences go in `ALIASES`.
-- The official site's terms forbid scraping, so nothing is taken from it. Lessons are original.
+- The official site's terms forbid scraping, so no text or data is copied from it. Lessons are original.
 
 To refresh the bundled copy: `python3 scripts/cyberpunk/build_data.py --out cyberpunk/public/data`.
 
@@ -25,5 +25,22 @@ To refresh the bundled copy: `python3 scripts/cyberpunk/build_data.py --out cybe
 ## Deck lab
 `cyberpunk/src/lib/deck.ts`. **Rule errors** follow the official guide: 3 Legends with unique names, 40 to 50 other cards, 3 copies, RAM limits by color. "Unique names" is read as one Legend per character. **Tips** are our own rules of thumb and never make a deck illegal.
 
+## Pasting deck lists
+`cyberpunk/src/lib/decklist.ts` reads one or many lists: quantities before or after the name, card codes (`MS01-080`), section headings and `# Deck name`. Close misspellings are corrected and shown. Shared names are settled by section where possible; otherwise the player chooses. Nothing is saved until they confirm, and Undo reverses it. New sets need their code added to `SETS`.
+
+## Playing against the computer
+`/play` runs games in the browser. The code is in `cyberpunk/src/sim/`:
+
+- `engine.ts`: the rules, as one generator that pauses whenever a player has a choice. Randomness comes from a seed, so a game is just its seed plus the player's answers. Undo and surviving a reload both replay that list.
+- `cards.ts`: what each card does, by card id, with a `score`/`ai` hint for the computer. **A new set needs entries here.** `sim.test.ts` fails when a released card in the bundled catalogue has rules text and no entry; until then the app plays the card without its effect and says so.
+- `play.ts`: the computer's choices, replays, win-rate runs and the ready-made opponents (tournament Legends with a main deck this app builds).
+
+The rules follow WeirdCo's [Comprehensive Rules](https://cyberpunktcg.com/comprehensive-rules) and [card FAQ](https://cyberpunktcg.com/rules-faq) (last updated 9 November 2026), read by hand and restated in our own words; recheck both when they change. Triggered effects never run on the spot: they go into a waiting list with `later`, and `settle` runs it at the points where the rules say so, letting each player order their own. The computer picks the best-looking move one step at a time, so win rates suit comparing versions of a deck, not forecasting tournaments.
+
+## Rules check
+`/rules` answers a typed question or scenario; `cyberpunk/src/lib/rules.ts` does the work, with no AI service involved. It finds the cards named in the question, sorts each printed effect into a step of the turn (`WHEN`, `moments`), compares the steps (`judge`) and looks up common questions (`RULINGS`). Every answer carries its source: the Comprehensive Rules, the official FAQ, the printed card, or our own reading. New cards need no work unless they use a new trigger word; then add it to `WHEN`. The header search sends anything phrased as a question here.
+
 ## Saved data
+The app was first called Night Ledger. Its storage and backup ids keep that name so existing data still loads.
+
 One `localStorage` value, `nightledger.v1`, cleaned on load. Backup and restore are on the Collection page.

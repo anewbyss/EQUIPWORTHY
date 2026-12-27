@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Night Ledger daily data job for the Cyberpunk TCG.
+"""Night City Bingo Book daily data job for the Cyberpunk TCG.
 
 Reads TCGCSV's copy of TCGplayer's catalogue (category 92) and writes:
   catalog.json  cards, their printings, sets and sealed products
@@ -26,7 +26,7 @@ import urllib.request
 
 BASE = "https://tcgcsv.com/tcgplayer/92"
 META_URL = "https://raw.githubusercontent.com/deckodex/tcg-data/main/data/cyberpunk/meta.json"
-UA = {"User-Agent": "NightLedger-daily-data/1.0"}
+UA = {"User-Agent": "BingoBook-daily-data/1.0"}
 HISTORY_DAYS = 400
 
 RARITY = {"C": "Common", "UC": "Uncommon", "R": "Rare", "E": "Epic", "S": "Secret", "IS": "Iconic Secret",

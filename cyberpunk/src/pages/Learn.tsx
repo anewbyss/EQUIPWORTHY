@@ -10,6 +10,7 @@ export function Learn() {
   return (
     <>
       <h1>Learn to play</h1>
+      <p><Link className="button" to="/rules">Check a rule or scenario</Link></p>
       <p className="lead">Seven short lessons, in order. Each ends with a quick quiz.</p>
       <ol className="lessons">
         {LESSONS.map((l, i) => (

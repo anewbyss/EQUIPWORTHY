@@ -12,7 +12,9 @@ export interface Saved {
   flash: Record<string, number>;
 }
 
+// The app was first called Night Ledger. These ids stay the same so saved data and backups keep working.
 const KEY = "nightledger.v1";
+const BACKUP_ID = "night-ledger";
 export const EMPTY: Saved = { owned: {}, watch: {}, decks: [], lessons: {}, flash: {} };
 
 const obj = (v: unknown): Record<string, any> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, any>) : {});
@@ -46,10 +48,10 @@ export function sanitize(raw: unknown): Saved {
 
 export function parseBackup(text: string): Saved {
   const j = JSON.parse(text);
-  if (obj(j).app !== "night-ledger") throw new Error("not a Night Ledger backup");
+  if (obj(j).app !== BACKUP_ID) throw new Error("not a backup from this app");
   return sanitize(obj(j).data);
 }
-export const makeBackup = (s: Saved) => JSON.stringify({ app: "night-ledger", version: 1, data: s }, null, 1);
+export const makeBackup = (s: Saved) => JSON.stringify({ app: BACKUP_ID, version: 1, data: s }, null, 1);
 
 function load(): Saved {
   try {
@@ -88,6 +90,16 @@ if (typeof window !== "undefined")
     if (e.key === KEY) (state = load()), emit(); // another tab saved
   });
 
+/** A short message at the bottom of the screen, with Undo when a change can be taken back. */
+export interface Notice { id: number; text: string; undo?: () => void }
+let notice: Notice | null = null;
+export const useNotice = () => useSyncExternalStore(subscribe, () => notice);
+export const dismiss = () => { notice = null; emit(); };
+export function notify(text: string, undo?: () => void) {
+  notice = { id: (notice?.id ?? 0) + 1, text, undo };
+  emit();
+}
+
 export const useSaved = () => useSyncExternalStore(subscribe, () => state);
 export const useSaveFailed = () => useSyncExternalStore(subscribe, () => failed);
 
@@ -104,5 +116,12 @@ export const finishLesson = (id: string) => update((s) => ({ ...s, lessons: { ..
 export const setBox = (id: string, box: number) => update((s) => ({ ...s, flash: { ...s.flash, [id]: Math.max(0, Math.min(3, box)) } }));
 export const saveDeck = (d: Deck) =>
   update((s) => ({ ...s, decks: s.decks.some((x) => x.id === d.id) ? s.decks.map((x) => (x.id === d.id ? d : x)) : [...s.decks, d] }));
-export const removeDeck = (id: string) => update((s) => ({ ...s, decks: s.decks.filter((d) => d.id !== id) }));
+export function removeDeck(id: string) {
+  const at = state.decks.findIndex((d) => d.id === id);
+  const old = state.decks[at];
+  if (!old) return;
+  update((s) => ({ ...s, decks: s.decks.filter((d) => d.id !== id) }));
+  // Put back only this deck, so anything changed since is kept.
+  notify(`Deleted ${old.name}.`, () => update((s) => ({ ...s, decks: [...s.decks.slice(0, at), old, ...s.decks.slice(at)] })));
+}
 export const newDeck = (name: string, legends: string[] = []): Deck => ({ id: Math.random().toString(36).slice(2, 10), name, legends, cards: {} });

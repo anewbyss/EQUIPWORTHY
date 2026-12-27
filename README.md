@@ -19,7 +19,7 @@ An all-purpose Magic: The Gathering app for tracking card prices, forecasting pr
 
 Full feature list: [docs/FEATURES.md](docs/FEATURES.md). How forecasts work: [docs/FORECASTING.md](docs/FORECASTING.md). Shared data format: [docs/DATA_MODEL.md](docs/DATA_MODEL.md).
 
-## Also here: Night Ledger, for the Cyberpunk TCG
+## Also here: Night City Bingo Book, for the Cyberpunk TCG
 
 A separate web app in [`cyberpunk/`](cyberpunk), published at `/cyberpunk/` on the same site: lessons and flashcards, a card browser, synergies, a deck lab with tips, daily prices and a collection. See [docs/CYBERPUNK.md](docs/CYBERPUNK.md).
 
@@ -29,7 +29,7 @@ A separate web app in [`cyberpunk/`](cyberpunk), published at `/cyberpunk/` on t
 web/                          React + TypeScript + Vite web app (installable on iPhone/iPad/Mac via Safari)
   src/lib/                    core logic (parsers, forecasting, storage, sync, API clients) + tests
   src/pages/                  screens
-cyberpunk/                    Night Ledger, the Cyberpunk TCG web app
+cyberpunk/                    Night City Bingo Book, the Cyberpunk TCG web app
 ios/
   EquipWorthy.swiftpm/        the iOS/iPadOS app: opens in Swift Playgrounds or Xcode
     Sources/App/              SwiftUI screens, scanner, storage, sync

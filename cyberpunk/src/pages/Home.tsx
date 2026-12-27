@@ -57,6 +57,7 @@ export default function Home() {
         </section>
         <section>
           <h2>Your decks</h2>
+          <p><Link to="/play">Test a deck against computer opponents</Link></p>
           {last ? <p>Pick up where you left off: <Link to={`/decks/${last.id}`}>{last.name}</Link></p>
             : <p>Start from a Legend trio that has done well in tournaments. <Link to="/decks">See the trios</Link></p>}
         </section>
