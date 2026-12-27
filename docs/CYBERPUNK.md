@@ -37,6 +37,9 @@ To refresh the bundled copy: `python3 scripts/cyberpunk/build_data.py --out cybe
 
 The rules follow the official gameplay guide and the printed card text. They have not been checked against WeirdCo's Comprehensive Rules, so unusual interactions between effects are our own reading. The computer picks the best-looking move one step at a time, so win rates suit comparing versions of a deck, not forecasting tournaments.
 
+## Rules check
+`/rules` answers a typed question or scenario; `cyberpunk/src/lib/rules.ts` does the work, with no AI service involved. It finds the cards named in the question, sorts each printed effect into a step of the turn (`WHEN`, `moments`), compares the steps (`judge`) and looks up common questions (`RULINGS`). Every answer carries its source: the gameplay guide, the printed card, or our own reading. New cards need no work unless they use a new trigger word; then add it to `WHEN`. The header search sends anything phrased as a question here.
+
 ## Saved data
 The app was first called Night Ledger. Its storage and backup ids keep that name so existing data still loads.
 

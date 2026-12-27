@@ -188,3 +188,14 @@ textarea { font: 1rem/1.5 ui-monospace, Menlo, Consolas, monospace; color: inher
   .zones { gap: .5rem; flex-wrap: nowrap; overflow-x: auto; padding: 5px; margin: -5px; } .zones .cards { flex-wrap: nowrap; } .cards li { width: 66px; } .legends li { width: 48px; } .legends { gap: .35rem; padding-right: .6rem; } .scroll li { width: 86px; } .zoom { grid-template-columns: 74px minmax(0, 1fr) auto; }
   .gigs li { width: 36px; }
 }
+
+/* Rules check */
+.ask-rule { max-width: 44rem; display: grid; gap: .7rem; } .ask-rule textarea { font: inherit; } .ask-list li { padding: .5rem 0; } .ask-list .link { min-height: 0; }
+.verdict { border-left: 6px solid var(--accent); padding: .2rem 0 .2rem 1.1rem; max-width: 48rem; } .verdict.yes { border-color: var(--up); } .verdict.no { border-color: var(--down); } .verdict h2 { font-size: 1.7rem; } .verdict li { padding: .45rem 0; }
+.src { color: var(--soft); } .src.reading::before { content: "≈ "; } .src.guide::before, .src.text::before { content: "✓ "; }
+.asked { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 1rem 2rem; } .asked li { display: grid; grid-template-columns: 74px minmax(0, 1fr) 44px; gap: .9rem; align-items: start; } .asked button { padding: 0; } .asked p { margin: .2rem 0 0; font-size: .95rem; }
+.timeline { max-width: 48rem; } .timeline h3 small { font: 400 .92rem/1.4 Barlow, sans-serif; } .steps { counter-reset: s; } .steps > li { position: relative; padding: .55rem 0 .55rem 2.6rem; border-bottom: 1px solid var(--rule); } .steps p { margin: 0; color: var(--soft); }
+.steps > li::before { position: absolute; left: 0; top: .5rem; width: 1.8rem; text-align: center; font: 700 1.25rem/1.3 var(--head); color: var(--soft); content: "–"; } ol.steps > li::before { counter-increment: s; content: counter(s); } .steps > .hit::before { background: var(--accent); color: var(--on-accent); border-radius: 4px; } .steps .hit > p { color: var(--ink); }
+.slots { margin-top: .4rem; display: grid; gap: .4rem; } .slots li { background: var(--panel); border-radius: 4px; padding: .5rem .8rem; }
+.answers { display: grid; gap: 1rem 2.5rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); } .answers dt { color: var(--ink); font-weight: 600; font-size: 1rem; } .answers dd { font-weight: 400; }
+@media (min-width: 601px) and (max-width: 1100px) { .top nav { order: 3; width: 100%; } }

@@ -108,6 +108,7 @@ function CardBody({ card }: { card: Card }) {
           <Swatch color={card.color} />{card.upcoming && <span className="tag">Upcoming, not playable yet</span>}
           <h1>{card.name}</h1>
           <p className="card-text">{card.text || "No rules text listed."}</p>
+          {card.text && <p><Link to={`/rules?cards=${card.id}`}>When does this happen in a turn?</Link></p>}
           <dl className="facts">{facts.map(([k, v]) => v != null && <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
           {!card.upcoming && <AddToDeck card={card} />}
           {card.type === "Legend" && !card.upcoming && <StartDeck card={card} />}

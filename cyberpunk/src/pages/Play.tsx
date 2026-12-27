@@ -198,6 +198,7 @@ function Board({ t, match, undo, onAnswer, onAgain, onLeave }: { t: Table; match
         <ul className="cards scroll">{me.hand.map((i) => <CardButton key={i.uid} i={i} {...card} />)}</ul>
         {!me.hand.length && <p className="empty">Empty</p>}
       </section>
+      <p><Link to="/rules">Check a rule or the turn order</Link></p>
       <details className="log"><summary>Game log</summary><ol>{g.log.map((l, n) => <li key={n} className={/, turn \d+$/.test(l.text) ? "turn" : ""}>{l.text}</li>)}</ol></details>
       </div>
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useData } from "./lib/data";
 import { daysOld } from "./lib/market";
+import { isQuestion } from "./lib/rules";
 import { dismiss, useNotice, useSaveFailed } from "./lib/store";
 import Home from "./pages/Home";
 import { Flash, Learn, LessonPage } from "./pages/Learn";
@@ -9,11 +10,12 @@ import { CardPage, Cards, ProductPage } from "./pages/Cards";
 import { DeckLab, Decks } from "./pages/Decks";
 import ImportPage from "./pages/Import";
 import Play from "./pages/Play";
+import Rules from "./pages/Rules";
 import Synergies from "./pages/Synergies";
 import Market from "./pages/Market";
 import Collection from "./pages/Collection";
 
-const NAV = [["/learn", "Learn"], ["/cards", "Cards"], ["/synergies", "Synergies"], ["/decks", "Decks"], ["/play", "Play"], ["/market", "Market"], ["/collection", "Collection"]];
+const NAV = [["/learn", "Learn"], ["/rules", "Rules"], ["/cards", "Cards"], ["/synergies", "Synergies"], ["/decks", "Decks"], ["/play", "Play"], ["/market", "Market"], ["/collection", "Collection"]];
 
 function Toast() {
   const n = useNotice();
@@ -33,8 +35,8 @@ function QuickSearch() {
   const go = useNavigate();
   const [q, setQ] = useState("");
   return (
-    <form role="search" className="quick" onSubmit={(e) => { e.preventDefault(); if (q.trim()) (go(`/cards?q=${encodeURIComponent(q.trim())}`), setQ("")); }}>
-      <input type="search" aria-label="Search cards" placeholder="Search cards" value={q} onChange={(e) => setQ(e.target.value)} />
+    <form role="search" className="quick" onSubmit={(e) => { e.preventDefault(); if (q.trim()) (go(`/${isQuestion(q) ? "rules" : "cards"}?q=${encodeURIComponent(q.trim())}`), setQ("")); }}>
+      <input type="search" aria-label="Search cards, or ask a rules question" placeholder="Cards or rules" value={q} onChange={(e) => setQ(e.target.value)} />
     </form>
   );
 }
@@ -52,7 +54,7 @@ export default function App() {
     <>
       <header className="top">
         <Link to="/" className="brand"><img src="./favicon.svg" alt="" width={26} height={26} />Night City Bingo Book</Link>
-        <nav aria-label="Main">{NAV.map(([to, t]) => <NavLink key={to} to={to} className={to === "/synergies" ? "minor" : undefined}>{t}</NavLink>)}</nav>
+        <nav aria-label="Main">{NAV.map(([to, t]) => <NavLink key={to} to={to} className={to === "/synergies" || to === "/rules" ? "minor" : undefined}>{t}</NavLink>)}</nav>
         <QuickSearch />
       </header>
       <main>
@@ -66,6 +68,7 @@ export default function App() {
           <Route path="/cards" element={<Cards />} />
           <Route path="/card/:id" element={<CardPage />} />
           <Route path="/product/:pid" element={<ProductPage />} />
+          <Route path="/rules" element={<Rules />} />
           <Route path="/synergies" element={<Synergies />} />
           <Route path="/decks" element={<Decks />} />
           <Route path="/decks/import" element={<ImportPage />} />

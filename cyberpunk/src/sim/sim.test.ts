@@ -312,6 +312,39 @@ describe("cards that were easy to get wrong", () => {
   });
 });
 
+describe("Zetatech Faceplate with Gorilla Arms", () => {
+  const start = () => {
+    const t = table(), u = t.unit(0, "swordwise-huscle");
+    t.gear(u, "zetatech-faceplate"); t.gear(u, "gorilla-arms");
+    t.gigs(0, [8, 5]); t.gigs(1, [6, 3], [10, 5]);
+    return { t, u };
+  };
+  const text = (t: ReturnType<typeof table>) => t.g.log.map((l) => l.text);
+  it("adjusting first opens up a second steal", () => {
+    const { t, u } = start();
+    drive(t.g.attack(0, u), "Your d8 at 5", "4", "d6 at 3");
+    const log = text(t);
+    const at = (s: string) => log.findIndex((l) => l.includes(s));
+    expect(at("from 5 to 4")).toBeGreaterThanOrEqual(0);
+    expect(at("from 5 to 4")).toBeLessThan(at("steals a d6"));
+    expect(at("steals a d6")).toBeLessThan(at("steals a d10"));
+    expect(t.g.ps[0].gigs.length).toBe(3);
+  });
+  it("without the adjustment, the last Gig shares a value and stays put", () => {
+    const { t, u } = start();
+    u.gear.shift();
+    drive(t.g.attack(0, u), "d6 at 3");
+    expect(t.g.ps[1].gigs.map((d) => d.value)).toEqual([5]);
+  });
+  it("a block still allows the adjustment but stops Gorilla Arms", () => {
+    const { t, u } = start();
+    t.unit(1, "secondhand-bombus");
+    drive(t.g.attack(0, u), "Your d8 at 5", "4", "Block with");
+    expect(t.g.ps[0].gigs.map((d) => d.value)).toEqual([4]);
+    expect(t.g.ps[1].gigs.length).toBe(2);
+  });
+});
+
 describe("win rates", () => {
   it("tally and give a sensible range", () => {
     const t = [{ winner: 0, first: 0, turns: 6, why: "" }, { winner: 1, first: 1, turns: 8, why: "" }].reduce(add, emptyTally());
