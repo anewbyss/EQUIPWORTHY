@@ -7,9 +7,15 @@
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <title>Night City Bingo Book: Cyberpunk TCG companion</title>
+    <style>
+      .splash { position: fixed; inset: 0; max-width: none; margin: 0; background: #17181c; color: #eceeed; display: grid; place-content: center; justify-items: center; text-align: center; gap: 1rem; padding: 1.5rem; font-family: "Barlow Condensed", "Arial Narrow", sans-serif; }
+      .splash h1 { font-size: clamp(2.8rem, 13vw, 6rem); line-height: .95; margin: 0; max-width: 10ch; } .splash p { margin: 0; color: #b4b9bd; font-size: 1.1rem; }
+      .splash-bar { width: 220px; height: 4px; background: #3a3e45; overflow: hidden; } .splash-bar::before { content: ""; display: block; height: 100%; width: 40%; background: #ff5a36; }
+      @media (prefers-reduced-motion: no-preference) { .splash-bar::before { animation: load 1s ease-in-out infinite alternate; } @keyframes load { to { transform: translateX(150%); } } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><main class="splash"><img src="./favicon.svg" alt="" width="72" height="72" /><h1>Night City Bingo Book</h1><span class="splash-bar" aria-hidden="true"></span><p role="status">Loading cards and prices…</p></main></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

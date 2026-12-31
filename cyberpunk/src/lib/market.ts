@@ -52,6 +52,16 @@ export function cheapest(card: Card, prices: Prices): { key: PriceKey; price: nu
   return best;
 }
 
+/** The printing whose art to show: the cheapest or the most expensive, out of `prints` when given. */
+export function artPrint(card: Card, prices: Prices, dear: boolean, prints = card.prints): { key: PriceKey; pid: number; price: number } | null {
+  let best: { key: PriceKey; pid: number; price: number } | null = null;
+  for (const { pid } of prints) for (const key of [`${pid}N`, `${pid}F`]) {
+    const price = priceOf(prices, key);
+    if (price != null && (!best || (dear ? price > best.price : price < best.price))) best = { key, pid, price };
+  }
+  return best;
+}
+
 export interface Move { from: number; to: number; pct: number }
 
 /**

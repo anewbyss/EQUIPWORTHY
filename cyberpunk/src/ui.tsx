@@ -20,14 +20,15 @@ export function Change({ m }: { m: Move | null }) {
   return <span className={m.pct > 0 ? "up" : m.pct < 0 ? "down" : "muted"}>{m.pct > 0 ? "▲ " : m.pct < 0 ? "▼ " : ""}{pct(m.pct)}</span>;
 }
 
-export function CardTile({ card, price, children }: { card: Card; price?: number | null; children?: ReactNode }) {
+export function CardTile({ card, price, art, children }: { card: Card; price?: number | null; art?: { pid: number; key: string; detail: string } | null; children?: ReactNode }) {
   return (
     <li className="tile">
-      <Link to={`/card/${card.id}`} className="tile-link">
-        <span className="tile-img"><CardImage pid={mainPrint(card).pid} name={card.name} /></span>
+      <Link to={`/card/${card.id}${art ? `?print=${art.key}` : ""}`} className="tile-link">
+        <span className="tile-img"><CardImage pid={art?.pid ?? mainPrint(card).pid} name={card.name} /></span>
         <strong>{card.name}</strong>
       </Link>
       <span className="tile-meta"><Swatch color={card.color} /> {card.type}{card.upcoming ? " · Upcoming" : price !== undefined ? ` · ${usd(price)}` : ""}</span>
+      {art?.detail && <small className="muted">{art.detail}</small>}
       {children}
     </li>
   );

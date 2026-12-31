@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useData } from "../lib/data";
-import { cardKeys, cheapest, move, priceOf, series, usd, type Item } from "../lib/market";
+import { artPrint, cardKeys, cheapest, move, priceOf, series, usd, type Item } from "../lib/market";
 import { newDeck, notify, saveDeck, setOwned, setWatch, useSaved } from "../lib/store";
 import { COPIES, fits, ramLimits } from "../lib/deck";
 import { partners } from "../lib/synergy";
 import { COLORS, TYPES, type Card } from "../lib/types";
-import { CardImage, CardTile, Change, MoneyInput, PriceChart, Stepper, Swatch, mainPrint } from "../ui";
+import { CardImage, CardTile, Change, MoneyInput, PriceChart, Seg, Stepper, Swatch, mainPrint } from "../ui";
 
 const plain = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 export const matches = (c: Card, q: string) => {
@@ -15,13 +15,18 @@ export const matches = (c: Card, q: string) => {
 };
 
 export function Cards() {
-  const { catalog, prices } = useData();
+  const { catalog, prices, items } = useData();
   const [sp, setSp] = useSearchParams();
   const get = (k: string) => sp.get(k) ?? "";
   const set = (k: string, v: string) => setSp((p) => { v ? p.set(k, v) : p.delete(k); return p; }, { replace: true });
   const tags = useMemo(() => [...new Set(catalog.cards.flatMap((c) => c.tags))].sort(), [catalog]);
   const rarities = useMemo(() => [...new Set(catalog.cards.flatMap((c) => c.prints.map((p) => p.rarity)))].filter(Boolean).sort(), [catalog]);
-  const rows = useMemo(() => catalog.cards.map((c) => ({ c, price: cheapest(c, prices)?.price ?? null })), [catalog, prices]);
+  const dear = get("art") === "high", inSet = get("set"), rarity = get("rarity");
+  // With a set or rarity filter on, the art and price come from the printings that match it.
+  const rows = useMemo(() => catalog.cards.map((c) => {
+    const art = artPrint(c, prices, dear, c.prints.filter((p) => (!inSet || p.set === +inSet) && (!rarity || p.rarity === rarity)));
+    return { c, art, price: art?.price ?? null };
+  }), [catalog, prices, dear, inSet, rarity]);
   const sort = get("sort") || "name";
   const list = rows
     .filter(({ c }) => (!get("q") || matches(c, get("q"))) && (!get("color") || c.color === get("color")) && (!get("type") || c.type === get("type"))
@@ -39,11 +44,12 @@ export function Cards() {
   const same = (a: (string | number)[]): [string, string][] => a.map((x) => [`${x}`, `${x}`]);
   return (
     <>
-      <div className="row between"><h1>Cards</h1><Link to="/synergies">Browse by synergy</Link></div>
+      <div className="row between"><h1>Cards</h1><span className="row"><Link className="button" to="/scan">Scan a card</Link><Link to="/synergies">Browse by synergy</Link></span></div>
       <div className="row wrap search-row">
         <label className="field wide">Search names, text and tags<input type="search" value={get("q")} onChange={(e) => set("q", e.target.value)} placeholder="Arasaka, blocker, draw…" /></label>
         <label className="field">Sort by<select value={sort} onChange={(e) => set("sort", e.target.value)}><option value="name">Name</option><option value="cost">Cost</option><option value="high">Price, high first</option><option value="low">Price, low first</option></select></label>
       </div>
+      <div className="field art-pick"><span>Show each card's</span><Seg label="Which art to show" value={dear ? "high" : "low"} onChange={(v) => set("art", v === "high" ? v : "")} options={[["low", "Cheapest art"], ["high", "Most expensive art"]]} /></div>
       <details className="filter-box"><summary>Filters{active.length ? ` (${active.length} on)` : ""}</summary><div className="filters">
         {select("color", "Color", same(COLORS))}
         {select("type", "Type", same(TYPES))}
@@ -54,8 +60,9 @@ export function Cards() {
         {select("set", "Set", catalog.sets.map((s) => [`${s.id}`, s.name]))}
       </div></details>
       {active.length > 0 && <div className="chips">{active.map((k) => <button key={k} aria-label={`Remove filter ${NAMES[k]}: ${shown(k)}`} onClick={() => set(k, "")}>{NAMES[k]}: {shown(k)} ✕</button>)}</div>}
-      <p className="muted" role="status">{list.length} {list.length === 1 ? "card" : "cards"}. Prices show the cheapest printing.</p>
-      {list.length ? <ul className="tiles">{list.map(({ c, price }) => <CardTile key={c.id} card={c} price={price} />)}</ul>
+      <p className="muted" role="status">{list.length} {list.length === 1 ? "card" : "cards"}, showing the {dear ? "priciest" : "cheapest"} printing.</p>
+      {get("q").trim().includes(" ") && <p><Link to={`/rules?q=${encodeURIComponent(get("q"))}`}>Check "{get("q")}" as a rules question</Link></p>}
+      {list.length ? <ul className="tiles">{list.map(({ c, price, art }) => <CardTile key={c.id} card={c} price={price} art={art && { ...art, detail: dear ? items.get(art.key)?.detail.split(" · ").slice(1).join(" · ") ?? "" : "" }} />)}</ul>
         : <p className="empty">No cards match. <button className="link" onClick={() => setSp({})}>Clear filters</button></p>}
     </>
   );
@@ -85,17 +92,18 @@ function Printing({ item }: { item: Item }) {
 
 export function CardPage() {
   const { id } = useParams();
+  const [sp] = useSearchParams();
   const { cards } = useData();
   const card = cards.get(id!);
   if (!card) return <><h1>Card not found</h1><p><Link to="/cards">Browse all cards</Link></p></>;
-  return <CardBody key={card.id} card={card} />;
+  return <CardBody key={card.id + (sp.get("print") ?? "")} card={card} print={sp.get("print")} />;
 }
 
-function CardBody({ card }: { card: Card }) {
+function CardBody({ card, print }: { card: Card; print: string | null }) {
   const { catalog, prices, items, ix } = useData();
   const all = [...items.values()].filter((i) => i.card?.id === card.id)
     .sort((a, b) => (priceOf(prices, a.key) ?? 1e9) - (priceOf(prices, b.key) ?? 1e9));
-  const [key, setKey] = useState(cheapest(card, prices)?.key ?? cardKeys(card, prices)[0] ?? all[0].key);
+  const [key, setKey] = useState(all.find((i) => i.key === print)?.key ?? cheapest(card, prices)?.key ?? cardKeys(card, prices)[0] ?? all[0].key);
   const item = items.get(key) ?? all[0];
   const [more, setMore] = useState(false);
   const pals = useMemo(() => partners(ix, card, catalog.cards.filter((c) => !c.upcoming || card.upcoming)), [ix, card, catalog]);

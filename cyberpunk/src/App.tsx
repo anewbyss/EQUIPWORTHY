@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { useData } from "./lib/data";
 import { daysOld } from "./lib/market";
-import { isQuestion } from "./lib/rules";
+import { findCards, isQuestion } from "./lib/rules";
 import { dismiss, useNotice, useSaveFailed } from "./lib/store";
 import Home from "./pages/Home";
 import { Flash, Learn, LessonPage } from "./pages/Learn";
@@ -11,6 +11,7 @@ import { DeckLab, Decks } from "./pages/Decks";
 import ImportPage from "./pages/Import";
 import Play from "./pages/Play";
 import Rules from "./pages/Rules";
+import Scan from "./pages/Scan";
 import Synergies from "./pages/Synergies";
 import Market from "./pages/Market";
 import Collection from "./pages/Collection";
@@ -33,9 +34,12 @@ function Toast() {
 
 function QuickSearch() {
   const go = useNavigate();
+  const { catalog } = useData();
   const [q, setQ] = useState("");
+  // Naming two cards means "how do these work together", which is the rules check's job.
+  const asks = (s: string) => isQuestion(s) || findCards(s, catalog.cards).cards.length > 1;
   return (
-    <form role="search" className="quick" onSubmit={(e) => { e.preventDefault(); if (q.trim()) (go(`/${isQuestion(q) ? "rules" : "cards"}?q=${encodeURIComponent(q.trim())}`), setQ("")); }}>
+    <form role="search" className="quick" onSubmit={(e) => { e.preventDefault(); if (q.trim()) (go(`/${asks(q) ? "rules" : "cards"}?q=${encodeURIComponent(q.trim())}`), setQ("")); }}>
       <input type="search" aria-label="Search cards, or ask a rules question" placeholder="Cards or rules" value={q} onChange={(e) => setQ(e.target.value)} />
     </form>
   );
@@ -54,7 +58,7 @@ export default function App() {
     <>
       <header className="top">
         <Link to="/" className="brand"><img src="./favicon.svg" alt="" width={26} height={26} />Night City Bingo Book</Link>
-        <nav aria-label="Main">{NAV.map(([to, t]) => <NavLink key={to} to={to} className={to === "/synergies" || to === "/rules" ? "minor" : undefined}>{t}</NavLink>)}</nav>
+        <nav aria-label="Main">{NAV.map(([to, t]) => <NavLink key={to} to={to} className={to === "/synergies" || to === "/learn" ? "minor" : undefined}>{t}</NavLink>)}</nav>
         <QuickSearch />
       </header>
       <main>
@@ -69,6 +73,7 @@ export default function App() {
           <Route path="/card/:id" element={<CardPage />} />
           <Route path="/product/:pid" element={<ProductPage />} />
           <Route path="/rules" element={<Rules />} />
+          <Route path="/scan" element={<Scan />} />
           <Route path="/synergies" element={<Synergies />} />
           <Route path="/decks" element={<Decks />} />
           <Route path="/decks/import" element={<ImportPage />} />

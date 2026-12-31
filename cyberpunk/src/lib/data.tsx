@@ -36,6 +36,13 @@ const Ctx = createContext<Data | null>(null);
 export function DataProvider({ children }: { children: ReactNode }) {
   const [raw, setRaw] = useState<Raw | null>(null);
   const [failed, setFailed] = useState(false);
+  // Opening the app at its front page shows the title for a moment, even when the data is quick.
+  const [held, setHeld] = useState(() => /^#?\/?$/.test(location.hash) && performance.now() < 1100);
+  useEffect(() => {
+    if (!held) return;
+    const t = setTimeout(() => setHeld(false), Math.max(0, 1100 - performance.now()));
+    return () => clearTimeout(t);
+  }, [held]);
 
   useEffect(() => {
     let gone = false;
@@ -54,16 +61,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [raw],
   );
 
-  if (data) return <Ctx.Provider value={data}>{children}</Ctx.Provider>;
+  if (data && !held) return <Ctx.Provider value={data}>{children}</Ctx.Provider>;
   return (
-    <main className="boot">
+    <main className={failed ? "boot" : "splash"}>
       {failed ? (
         <>
           <h1>Card data didn't load</h1>
           <p>Check your connection, then try again. Your saved decks and collection are safe.</p>
           <button className="primary" onClick={() => location.reload()}>Try again</button>
         </>
-      ) : <p role="status">Loading cards and prices…</p>}
+      ) : (
+        // The same markup is in index.html, so the title is up before the app itself arrives.
+        <><img src="./favicon.svg" alt="" width={72} height={72} /><h1>Night City Bingo Book</h1><span className="splash-bar" aria-hidden="true" /><p role="status">Loading cards and prices…</p></>
+      )}
     </main>
   );
 }

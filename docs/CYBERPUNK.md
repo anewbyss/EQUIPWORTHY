@@ -40,6 +40,15 @@ The rules follow WeirdCo's [Comprehensive Rules](https://cyberpunktcg.com/compre
 ## Rules check
 `/rules` answers a typed question or scenario; `cyberpunk/src/lib/rules.ts` does the work, with no AI service involved. It finds the cards named in the question, sorts each printed effect into a step of the turn (`WHEN`, `moments`), compares the steps (`judge`) and looks up common questions (`RULINGS`). Every answer carries its source: the Comprehensive Rules, the official FAQ, the printed card, or our own reading. New cards need no work unless they use a new trigger word; then add it to `WHEN`. The header search sends anything phrased as a question here.
 
+## Card scanner
+`/scan` names a card from the camera or a photo. It all runs on the device; no picture is uploaded. `cyberpunk/src/lib/scan.ts` shrinks the picture to a small fingerprint of light and color, tries it at different places, sizes and tilts, and compares it with one for every printing. Below the `SURE` limits it names nothing (camera) or offers four guesses (photo).
+
+Printings that share the same art, and foil or not, can't be told apart this way, so the person picks from a list.
+
+`cyberpunk/public/data/scan.json` holds the fingerprints. After a new set, run `python3 scripts/cyberpunk/build_scan.py` (needs Pillow) and commit the file. Until then the scan page works out the missing ones from TCGplayer's pictures each time it opens. If you change `describe` in `scan.ts`, change it in the script too.
+
+On simulated photos the camera search named 75 of 75 easy ones. With heavy blur, glare, tilt and bad light it was right on 146 of 150, and 135 of those passed the limits, with no wrong names passing. Pictures with no card passed 3 times in 50; the camera asks for the same card twice in a row unless the match is very strong. These are simulations, not phone tests.
+
 ## Saved data
 The app was first called Night Ledger. Its storage and backup ids keep that name so existing data still loads.
 

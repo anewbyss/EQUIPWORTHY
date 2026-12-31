@@ -31,7 +31,7 @@ export default function Collection() {
   };
   return (
     <>
-      <h1>Collection</h1>
+      <div className="row between"><h1>Collection</h1><Link className="button primary" to="/scan">Scan a card</Link></div>
       {rows.length ? (
         <>
           <p className="lead"><strong className="big">{usd(value)}</strong> at market price{paid > 0 && <>, <span className={gain >= 0 ? "up" : "down"}>{gain >= 0 ? "up" : "down"} {usd(Math.abs(gain))} ({pct((gain / paid) * 100)})</span> on what you paid</>}.</p>
@@ -42,7 +42,7 @@ export default function Collection() {
           ))}</ul>
           <p className="muted">Market prices are for near-mint copies in general; played cards sell for less. Selling fees aren't included.</p>
         </>
-      ) : <p className="empty">Nothing here yet. Open a card, choose the printing you own, and press +. <Link to="/cards">Find a card</Link></p>}
+      ) : <p className="empty">Nothing here yet. Scan your cards with your camera, or open a card, choose the printing you own, and press +. <Link to="/cards">Find a card</Link></p>}
       <section>
         <h2>Backup</h2>
         <p>Your collection, decks, watchlist and lessons are saved only in this browser. Download a backup to keep them safe or move them to another device.</p>
